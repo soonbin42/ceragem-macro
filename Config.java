@@ -327,7 +327,8 @@ public class Config {
         if (s.isEmpty()) return out;
         for (String t : s.split(",")) {
             try {
-                out.add(Integer.parseInt(t.trim()));
+                int id = Integer.parseInt(t.trim());
+                if (id >= 1 && id <= max) out.add(id);
             } catch (NumberFormatException ignored) {
             }
         }
