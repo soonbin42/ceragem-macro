@@ -138,9 +138,16 @@ public class MainActivity extends Activity {
     private void handleIntent(Intent intent) {
         if (intent == null) return;
         String a = intent.getAction();
-        if (ACT_ON.equals(a)) startMode(MacroService.MODE_ON, "");
-        else if (ACT_RUN.equals(a)) startMode(MacroService.MODE_RUN, "");
-        else if (ACT_OFF.equals(a)) startMode(MacroService.MODE_OFF, "");
+        int shortcut = ACT_ON.equals(a) ? MacroService.MODE_ON : ACT_RUN.equals(a)
+                ? MacroService.MODE_RUN : ACT_OFF.equals(a) ? MacroService.MODE_OFF : 0;
+        if (shortcut != 0) {
+            saveFromUi(false);
+            new android.app.AlertDialog.Builder(this)
+                    .setTitle("바로가기 · " + MacroService.modeLabel(shortcut))
+                    .setMessage(cfg.prefix + " " + cfg.selectedList() + "에 적용할까요?")
+                    .setPositiveButton("적용", (d, w) -> startMode(shortcut, ""))
+                    .setNegativeButton("취소", null).show();
+        }
         // 같은 바로가기 인텐트가 화면 회전 등으로 다시 실행되지 않게 지운다
         intent.setAction(Intent.ACTION_MAIN);
         refresh();
@@ -220,6 +227,7 @@ public class MainActivity extends Activity {
 
     /** 수정 사항 적용: 어떤 단계(끄기·켜기·실행)를 할지 고른 뒤 시작한다. */
     private void showApplyDialog() {
+        saveFromUi(false);
         syncFromPrefs();
         if (cfg.modifiedCount() == 0) {
             Toast.makeText(this, "수정한 기기가 없어요", Toast.LENGTH_SHORT).show();
@@ -701,7 +709,7 @@ public class MainActivity extends Activity {
         boolean same = p[0].startsWith("동일");
         boolean fix = p.length > 2 && "fix".equals(p[2]) && cfg.modifiedCount() > 0;
         android.app.AlertDialog.Builder b = new android.app.AlertDialog.Builder(this)
-                .setTitle(same ? "세라젬 앱과 동일해요" : "세라젬 앱과 달라요");
+                .setTitle(p[0].equals("점검 미완료") ? p[0] : same ? "세라젬 앱과 동일해요" : "세라젬 앱과 달라요");
         if (!fix) {
             b.setMessage(p[1]).setPositiveButton("확인", null).show();
             return;
@@ -928,6 +936,10 @@ public class MainActivity extends Activity {
                 cfg.selAbd.add(i);
             }
         }
+        final int limit = count;
+        cfg.selSpine.removeIf(i -> i > limit);
+        cfg.selAbd.removeIf(i -> i > limit);
+        cfg.diffDevs.removeIf(i -> i > limit);
         cfg.count = count;
         String p = prefixEdit.getText().toString().trim();
         if (!p.isEmpty()) cfg.prefix = p;
