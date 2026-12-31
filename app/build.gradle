@@ -6,12 +6,12 @@ def runNumber = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInteger()
 
 android {
     namespace 'com.jinanhealing.ceragemmacro'
-    compileSdk 34
+    compileSdk 35
 
     defaultConfig {
         applicationId "com.jinanhealing.ceragemmacro"
         minSdk 26
-        targetSdk 34
+        targetSdk 35
         versionCode runNumber
         versionName "1.0." + runNumber
     }
@@ -38,5 +38,5 @@ android {
         targetCompatibility JavaVersion.VERSION_17
     }
 
-    lint { abortOnError false }
+    lint { abortOnError true }
 }
