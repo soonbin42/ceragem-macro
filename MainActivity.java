@@ -395,6 +395,13 @@ public class MainActivity extends Activity {
         heatRow.addView(heatButton(MacroService.MODE_HEAT_ABD, "복부만 높게", "맨 아래 50", Color.parseColor("#FBE3D6"), Color.parseColor("#D4501E"), Color.parseColor("#8A2E0E")));
         root.addView(heatRow);
 
+        addElapsedCard(root);
+        addSettingsAndReports(root);
+        setContentView(scroll);
+        rebuildBeds();
+    }
+
+    private void addElapsedCard(LinearLayout root) {
         // 실행 후 경과 시간 (버튼 한 줄 아래)
         LinearLayout timeCard = card(root);
         ((LinearLayout.LayoutParams) timeCard.getLayoutParams()).topMargin = dp(compact ? 8 : 12);
@@ -443,10 +450,6 @@ public class MainActivity extends Activity {
         lastLineView = text("", 12, MUTED, false);
         lastLineView.setPadding(dp(6), 0, 0, 0);
         root.addView(lastLineView);
-
-        addSettingsAndReports(root);
-        setContentView(scroll);
-        rebuildBeds();
     }
 
     private void addSettingsAndReports(LinearLayout root) {
