@@ -264,7 +264,7 @@ public class MainActivity extends Activity {
 
     /** 화면이 짧은 폰(예: A25 + 화면 확대)이면 여백·높이를 줄여서 시간 카드까지 한 화면에 보이게 한다. */
     /** 화면(MainActivity) 파일의 버전. 맨 아래에 표시해서, 올린 파일이 실제로 설치됐는지 눈으로 확인한다. */
-    private static final String SCREEN_VER = "v26";
+    private static final String SCREEN_VER = "v26.1";
     private boolean compact = false;
 
     private void buildUi() {
@@ -1011,25 +1011,27 @@ public class MainActivity extends Activity {
         return b;
     }
 
-    /** 온열 버튼을 눌렀을 때. 50℃로 올리는 두 가지는 잘못 눌렀을 때를 막으려고 한 번 물어본다. */
+    /** 온열 버튼을 눌렀을 때. 저장된 대상과 적용할 온도를 먼저 확인한다. */
     private void onHeat(final int mode, final String label) {
+        saveFromUi(false);
         syncFromPrefs();
-        final int n = cfg.selectedList().size();
-        if (mode == MacroService.MODE_HEAT_HIGH || mode == MacroService.MODE_HEAT_ABD) {
-            if (n == 0) {
-                startMode(mode, "");      // 선택된 기기가 없다는 안내가 나온다
-                return;
-            }
-            String what = mode == MacroService.MODE_HEAT_HIGH ? "네 칸 모두 50℃" : "맨 아래 칸만 50℃";
-            new android.app.AlertDialog.Builder(this)
-                    .setTitle(label)
-                    .setMessage("선택한 " + n + "대의 온열을 " + what + "로 올릴까요?\n(전원이 켜진 기기만 바뀌어요)")
-                    .setPositiveButton("올리기", (d, w) -> startMode(mode, ""))
-                    .setNegativeButton("취소", null)
-                    .show();
+        final List<Integer> targets = new ArrayList<>(cfg.selectedList());
+        final String prefix = cfg.prefix;
+        if (targets.isEmpty()) {
+            Toast.makeText(this, "대상 기기를 선택해 주세요", Toast.LENGTH_SHORT).show();
             return;
         }
-        startMode(mode, "");
+        String what = mode == MacroService.MODE_HEAT_HIGH ? "네 칸 모두 50℃"
+                : mode == MacroService.MODE_HEAT_ABD ? "맨 아래 칸만 50℃"
+                : mode == MacroService.MODE_HEAT_BASE ? "44·44·44·37℃" : "네 칸 모두 끄기";
+        new android.app.AlertDialog.Builder(this)
+                .setTitle(label)
+                .setMessage(prefix + " " + targets + " (" + targets.size() + "대)\n" + what
+                        + "\n척추나 복부 중 하나만 선택해도 해당 기기에 위 설정이 적용됩니다.")
+                .setPositiveButton("적용", (d, w) -> {
+                    if (targets.equals(cfg.selectedList()) && prefix.equals(cfg.prefix)) startMode(mode, "");
+                    else Toast.makeText(this, "대상이 변경되어 취소했습니다", Toast.LENGTH_SHORT).show();
+                }).setNegativeButton("취소", null).show();
     }
 
     /** 온열 버튼 한 칸: 위에 이름, 아래에 작은 글씨로 값. 네 칸이 같은 폭. */
