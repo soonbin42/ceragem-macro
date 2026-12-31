@@ -25,9 +25,11 @@ jobs:
           python3 tests/page_test.py
           python3 tests/batch_test.py
           gradle assembleDebug testDebugUnitTest lintDebug --stacktrace
+          android_jar=$(find "$ANDROID_HOME/platforms" -name android.jar | sort -V | tail -1)
+          test -f "$android_jar"
           mkdir -p /tmp/state-test
-          javac -cp "$ANDROID_HOME/platforms/android-37/android.jar" -d /tmp/state-test app/src/main/java/com/jinanhealing/ceragemmacro/Config.java tests/StateTest.java
-          java -cp "/tmp/state-test:$ANDROID_HOME/platforms/android-37/android.jar" StateTest
+          javac -cp "$android_jar" -d /tmp/state-test app/src/main/java/com/jinanhealing/ceragemmacro/Config.java tests/StateTest.java
+          java -cp "/tmp/state-test:$android_jar" StateTest
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify app/build/outputs/apk/debug/app-debug.apk
           python3 - <<'PY'
           from xml.etree import ElementTree
