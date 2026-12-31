@@ -8,8 +8,13 @@ def part(start,end):
 code = """
 import java.util.*;
 class Pages {
-""" + part('private static class Result','    @Override') + part('private Result runPages','private boolean pressPlay') + part('private boolean isScanMirror','private String[] pageTexts') + part('private static String norm','private static String clean') + """
-static class Config { static final int ST_SPINE=2, ST_ABD=4, ST_POWER=1; String playId=""; }
+""" + part('public static final int MODE_ON =','    /** 온열') + part('private static class ApplyPlan','private static class ApplyState') + part('private ApplyPlan planApply','private Result stepOnce') + part('private static class Result','    @Override') + part('private Result runPages','private boolean pressPlay') + part('private boolean isScanMirror','private String[] pageTexts') + part('private static String norm','private static String clean') + """
+static class Config { static final int ST_SPINE=2, ST_ABD=4, ST_POWER=1; String playId="";
+ Set<Integer> selSpine=new HashSet<>(), selAbd=new HashSet<>();
+ int active;
+ boolean effBaseSpine(int d){return (active&1)!=0;}
+ boolean effBaseAbd(int d){return (active&2)!=0;}
+}
 static class AccessibilityNodeInfo {
  boolean isVisibleToUser(){return true;}
  boolean isEnabled(){return true;}
@@ -76,6 +81,23 @@ public static void main(String[] args) {
  p.title[1]="LED";
  test(p.run("1,2",false,true).actual==-1);
  System.out.println(count+" page checks passed");
+ count=0;
+ for(int old=0;old<4;old++)for(int goal=0;goal<4;goal++){
+  Config c=new Config();c.active=old;
+  if((goal&1)!=0)c.selSpine.add(1);
+  if((goal&2)!=0)c.selAbd.add(1);
+  ApplyPlan plan=p.planApply(c,1,true,true,true);
+  int after=old;
+  for(int step:plan.steps){
+   if(step==MODE_OFF)after=0;
+   if(step==MODE_STOP_ABD)after&=1;
+   if(step==MODE_RUN){
+    for(String pg:plan.startPg)after|=Integer.parseInt(pg);
+   }
+  }
+  test(!plan.gated && after==goal && (old!=goal || plan.steps.isEmpty()));
+ }
+ System.out.println(count+" plan checks passed");
 }
 }
 """
