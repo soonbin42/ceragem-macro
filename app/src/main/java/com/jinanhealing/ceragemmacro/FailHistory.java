@@ -88,7 +88,7 @@ public final class FailHistory {
         if (s.isEmpty()) return "";
         Map<String, Integer> perDevice = new TreeMap<>();
         Map<String, Integer> perReason = new LinkedHashMap<>();
-        Pattern p = Pattern.compile("^(❌|⚠️?|❔) (MASTER V9 \\d+) — (.*)$", Pattern.MULTILINE);
+        Pattern p = Pattern.compile("^(❌|⚠️?|❔) (.+? \\d+) — (.*)$", Pattern.MULTILINE);
         Matcher m = p.matcher(s);
         while (m.find()) {
             perDevice.merge(m.group(2), 1, Integer::sum);
