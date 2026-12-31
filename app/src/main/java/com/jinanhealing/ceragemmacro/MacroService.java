@@ -44,14 +44,19 @@ public class MacroService extends AccessibilityService {
     public static final int MODE_CHANGE = 5;
     public static final int MODE_CHANGE_FAST = 6;
     public static final int MODE_CHANGE_SLOW = 7;
+
     /** 수정 사항 적용: 선택을 바꾼 기기만 — 새로 고른 칸은 시작, 해제한 칸은 멈춤 */
     public static final int MODE_APPLY = 8;
+
     /** 점검: 세라젬 앱 화면을 읽어 일괄조작이 알고 있는 상태와 비교(아무것도 누르지 않음) */
     public static final int MODE_CHECK = 9;
+
     /** (내부) 복부(2번 페이지)만 멈춤 — 수정 사항 적용의 한 단계 */
     public static final int MODE_STOP_ABD = 10;
+
     /** 온열(온도 창): 끄기=전부 0 · 기본=44·44·44·37 · 높게=전부 50 · 복부만 높게=맨 아래 칸만 50. 점검은 온도 창을 열지 않는다. */
     public static final int MODE_HEAT_OFF = 11;
+
     public static final int MODE_HEAT_BASE = 12;
     public static final int MODE_HEAT_HIGH = 13;
     public static final int MODE_HEAT_ABD = 14;
@@ -59,11 +64,15 @@ public class MacroService extends AccessibilityService {
     public static boolean isHeatMode(int mode) {
         return mode >= MODE_HEAT_OFF && mode <= MODE_HEAT_ABD;
     }
+
     /** 수정 사항 적용에서 할 단계(끄기 / 켜기 / 실행). 앱 화면에서 고른 값. */
     public static volatile boolean applyOff = true, applyOn = true, applyRun = true;
+
     private static final String[] SPEED_LABELS = {"저속", "정속", "고속"};
+
     /** 이번에 실행할 페이지를 직접 지정(없으면 기기에서 고른 척추·복부). 수정 사항 적용의 '실행' 단계에서 사용 */
     private volatile List<String> pagesOverride = null;
+
     /** 이번 실행에만 쓰는 속도(모드 변경 저속/정속/고속). 비어 있으면 설정값. */
     private volatile String speedOverride = "";
 
@@ -81,20 +90,26 @@ public class MacroService extends AccessibilityService {
     private volatile boolean running = false;
     private volatile boolean stopRequested = false;
     private Toast lastToast;
+
     /** 0 안정 · 1 보통 · 2 빠름 */
     private volatile int speed = 2;
+
     private long lastVolDown = 0;
 
     // ---- 문제 리포트(실패·앱 재실행 이유 기록)
     private final StringBuilder diag = new StringBuilder();
     private int issues = 0;
     private int diagAlwaysSnap = 0;
+
     /** 이번 단계에서 '네트워크 연결안됨' 기기를 바로 조치(앱 재실행)하는 기회를 이미 썼는지 — 처음 한 기기만 바로 조치한다 */
     private volatile boolean netInlineUsed = false;
+
     /** 정상 기기를 다 한 뒤 문제 기기를 다시 확인하는 중 (이때는 바로 조치하고, 안 되면 건너뜀) */
     private volatile boolean netRetryPass = false;
+
     /** 방금 전원 켜기를 눌렀으므로 목록의 '전원 꺼짐' 글자를 믿지 않는다 */
     private volatile boolean afterPowerOn = false;
+
     private String relaunchReason = "처음 시작";
 
     /** 속도에 따라 대기 시간을 고른다. */
@@ -110,6 +125,7 @@ public class MacroService extends AccessibilityService {
         static final int OK = 0, SKIP = 1, FAIL = 2;
         final int kind;
         final String msg;
+
         /** ▶처럼 두 번 누르면 반대로 동작하는 버튼을 이미 눌렀으면 자동 재시도하지 않는다. */
         boolean noRetry = false;
 
@@ -125,10 +141,13 @@ public class MacroService extends AccessibilityService {
 
         /** 이 결과로 알게 된 기기 상태 변화(Config.ST_* 비트): 켜진 것 / 꺼진 것 */
         int setBits = 0, clearBits = 0;
+
         /** 점검 결과: 실제 상태 비트(-1 = 읽지 못함) */
         int actual = -1;
+
         /** 적용에서 고르지 않은 단계가 필요해 다 못 했으면 true → 계속 '수정됨'으로 둔다 */
         boolean keepModified = false;
+
         /** ▶/전원 버튼은 눌렀지만 화면이 바뀐 것을 보지 못함 (수정 사항 적용에서 다시 확인하는 데 씀) */
         boolean unverified = false;
 
@@ -152,9 +171,17 @@ public class MacroService extends AccessibilityService {
             return r;
         }
 
-        static Result ok(String m) { return new Result(OK, m); }
-        static Result skip(String m) { return new Result(SKIP, m); }
-        static Result fail(String m) { return new Result(FAIL, m); }
+        static Result ok(String m) {
+            return new Result(OK, m);
+        }
+
+        static Result skip(String m) {
+            return new Result(SKIP, m);
+        }
+
+        static Result fail(String m) {
+            return new Result(FAIL, m);
+        }
     }
 
     // ---------------------------------------------------------------- 생명주기
@@ -180,12 +207,10 @@ public class MacroService extends AccessibilityService {
     }
 
     @Override
-    public void onAccessibilityEvent(AccessibilityEvent event) {
-    }
+    public void onAccessibilityEvent(AccessibilityEvent event) {}
 
     @Override
-    public void onInterrupt() {
-    }
+    public void onInterrupt() {}
 
     /** 실행 중 볼륨 아래 버튼 = 중지. */
     @Override
@@ -212,21 +237,36 @@ public class MacroService extends AccessibilityService {
 
     public static String modeLabel(int mode) {
         switch (mode) {
-            case MODE_ON: return "켜기";
-            case MODE_RUN: return "실행";
-            case MODE_OFF: return "끄기";
-            case MODE_ON_RUN: return "켜고 바로 실행";
-            case MODE_CHANGE: return "모드 변경";
-            case MODE_CHANGE_FAST: return "모드 변경(고속)";
-            case MODE_CHANGE_SLOW: return "모드 변경(저속)";
-            case MODE_APPLY: return "수정 사항 적용";
-            case MODE_CHECK: return "점검";
-            case MODE_STOP_ABD: return "복부 멈춤";
-            case MODE_HEAT_OFF: return "온열 끄기";
-            case MODE_HEAT_BASE: return "온열 기본";
-            case MODE_HEAT_HIGH: return "온열 높게";
-            case MODE_HEAT_ABD: return "복부만 높게";
-            default: return "?";
+            case MODE_ON:
+                return "켜기";
+            case MODE_RUN:
+                return "실행";
+            case MODE_OFF:
+                return "끄기";
+            case MODE_ON_RUN:
+                return "켜고 바로 실행";
+            case MODE_CHANGE:
+                return "모드 변경";
+            case MODE_CHANGE_FAST:
+                return "모드 변경(고속)";
+            case MODE_CHANGE_SLOW:
+                return "모드 변경(저속)";
+            case MODE_APPLY:
+                return "수정 사항 적용";
+            case MODE_CHECK:
+                return "점검";
+            case MODE_STOP_ABD:
+                return "복부 멈춤";
+            case MODE_HEAT_OFF:
+                return "온열 끄기";
+            case MODE_HEAT_BASE:
+                return "온열 기본";
+            case MODE_HEAT_HIGH:
+                return "온열 높게";
+            case MODE_HEAT_ABD:
+                return "복부만 높게";
+            default:
+                return "?";
         }
     }
 
@@ -243,39 +283,47 @@ public class MacroService extends AccessibilityService {
         lastVolDown = 0;
         running = true;
         stopRequested = false;
-        speedOverride = mode == MODE_CHANGE_FAST ? "고속" : mode == MODE_CHANGE_SLOW ? "저속"
-                : (speedLabel == null ? "" : speedLabel);
-        new Thread(() -> {
-            String report;
-            PowerManager.WakeLock wl = null;
-            try {
-                // 실행 중 화면이 꺼지면 터치가 안 되므로 화면을 켜 둔다(최대 15분)
-                PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
-                if (pm != null) {
-                    wl = pm.newWakeLock(PowerManager.SCREEN_BRIGHT_WAKE_LOCK | PowerManager.ACQUIRE_CAUSES_WAKEUP,
-                            "ceragem:run");
-                    wl.acquire(15 * 60 * 1000L);
-                }
-            } catch (Throwable ignored) {
-            }
-            try {
-                if (mode == MODE_ON_RUN) {
-                    report = runAll(MODE_ON);
-                    if (!stopRequested) report = report + "\n" + runAll(MODE_RUN);
-                } else {
-                    report = runAll(mode);
-                }
-            } catch (Throwable t) {
-                report = "오류가 발생했어요: " + t;
-            } finally {
-                running = false;
-                try {
-                    if (wl != null && wl.isHeld()) wl.release();
-                } catch (Throwable ignored) {
-                }
-            }
-            showInApp(report, null);
-        }, "ceragem-macro").start();
+        speedOverride =
+                mode == MODE_CHANGE_FAST
+                        ? "고속"
+                        : mode == MODE_CHANGE_SLOW ? "저속" : (speedLabel == null ? "" : speedLabel);
+        new Thread(
+                        () -> {
+                            String report;
+                            PowerManager.WakeLock wl = null;
+                            try {
+                                // 실행 중 화면이 꺼지면 터치가 안 되므로 화면을 켜 둔다(최대 15분)
+                                PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
+                                if (pm != null) {
+                                    wl =
+                                            pm.newWakeLock(
+                                                    PowerManager.SCREEN_BRIGHT_WAKE_LOCK
+                                                            | PowerManager.ACQUIRE_CAUSES_WAKEUP,
+                                                    "ceragem:run");
+                                    wl.acquire(15 * 60 * 1000L);
+                                }
+                            } catch (Throwable ignored) {
+                            }
+                            try {
+                                if (mode == MODE_ON_RUN) {
+                                    report = runAll(MODE_ON);
+                                    if (!stopRequested) report = report + "\n" + runAll(MODE_RUN);
+                                } else {
+                                    report = runAll(mode);
+                                }
+                            } catch (Throwable t) {
+                                report = "오류가 발생했어요: " + t;
+                            } finally {
+                                running = false;
+                                try {
+                                    if (wl != null && wl.isHeld()) wl.release();
+                                } catch (Throwable ignored) {
+                                }
+                            }
+                            showInApp(report, null);
+                        },
+                        "ceragem-macro")
+                .start();
         return true;
     }
 
@@ -285,51 +333,88 @@ public class MacroService extends AccessibilityService {
         List<Integer> devices = devicesFor(c, mode);
         if (devices.isEmpty()) return mode == MODE_APPLY ? "수정한 기기가 없어요." : "선택된 기기가 없어요.";
         // 점검 다음 동작을 시작하면 '달랐던 곳' 표시는 지운다
-        if (mode != MODE_CHECK && !isHeatMode(mode) && !c.diffDevs.isEmpty()) Config.setDiffDevs(this, new ArrayList<Integer>());
+        if (mode != MODE_CHECK && !isHeatMode(mode) && !c.diffDevs.isEmpty())
+            Config.setDiffDevs(this, new ArrayList<Integer>());
+        return new BatchRun(c, mode, devices).execute();
+    }
+
+    private final class BatchRun {
+        final Config c;
+        final int mode;
+        final List<Integer> devices;
+        final List<Integer> queue;
+        final java.util.Map<Integer, Integer> expectedBefore;
         long t0 = System.currentTimeMillis();
         // 점검: 점검 전에 일괄조작이 알고 있던 상태 / 점검으로 알게 된 실제 상태
-        final java.util.Map<Integer, Integer> expectedBefore = new java.util.TreeMap<>(c.status);
         final java.util.Map<Integer, Integer> actualNow = new java.util.TreeMap<>();
-        final List<Integer> doneDevices = new ArrayList<>();   // 실패하지 않은 기기(기준 선택 갱신용)
-        final List<Integer> poweredOnNow = new ArrayList<>();  // 켜기에서 전원 버튼을 실제로 누른 기기
+        final List<Integer> doneDevices = new ArrayList<>(); // 실패하지 않은 기기(기준 선택 갱신용)
+        final List<Integer> poweredOnNow = new ArrayList<>(); // 켜기에서 전원 버튼을 실제로 누른 기기
         // 처리 순서: 번호 순서. '네트워크 연결안됨' 기기는 맨 뒤로 미뤄 정상 기기를 먼저 한다.
-        final List<Integer> queue = new ArrayList<>(devices);
         final java.util.Set<Integer> retrying = new java.util.TreeSet<>();
         // 실행인데 꺼져 있던 기기: 먼저 켜 두고(켜지는 것은 기다리지 않음) 실행은 다른 기기를 한 뒤로 미룬다
         final java.util.Map<Integer, ApplyState> pendingRun = new java.util.LinkedHashMap<>();
         final java.util.Set<Integer> powerOnTried = new java.util.TreeSet<>();
         final Result[] ponOut = new Result[1];
-        netInlineUsed = false;
-        netRetryPass = false;
-
         StringBuilder lines = new StringBuilder();
         int ok = 0, skip = 0, fail = 0;
         boolean relaunch = true; // 처음 한 번만 앱을 새로 연다
-        diag.setLength(0);
-        netAlerts = 0;
-        issues = 0;
-        diagAlwaysSnap = 0;
-        relaunchReason = "처음 시작";
-        log("시작: " + modeTitle(mode) + " · 기기 " + devices + " · 속도 " + speed
-                + " · 척추 선택 " + c.selSpine + " · 복부 선택 " + c.selAbd);
-        if (mode == MODE_APPLY) {
-            // 수정 사항 적용: 기기마다 끝까지 하지 않고 단계별로 묶어서 한다 (모두 끄기 → 10초 → 모두 켜기 → 실행)
-            java.util.Map<Integer, Result> res = runApplyBatch(c, devices);
-            if (stopRequested) lines.append("⏹ 사용자가 중지함\n");
-            for (int dev : devices) {
-                Result r = res.get(dev);
-                if (r.kind == Result.OK) ok++;
-                else if (r.kind == Result.SKIP) skip++;
-                else fail++;
-                if (r.kind != Result.FAIL && !r.keepModified) doneDevices.add(dev);
-                lines.append(r.kind == Result.OK ? "✅ " : r.kind == Result.SKIP ? "➖ " : "❌ ")
-                        .append(c.deviceName(dev)).append(" — ").append(r.msg).append('\n');
+
+        BatchRun(Config config, int action, List<Integer> targets) {
+            c = config;
+            mode = action;
+            devices = targets;
+            queue = new ArrayList<>(devices);
+            expectedBefore = new java.util.TreeMap<>(c.status);
+        }
+
+        String execute() {
+            netInlineUsed = false;
+            netRetryPass = false;
+            diag.setLength(0);
+            netAlerts = 0;
+            issues = 0;
+            diagAlwaysSnap = 0;
+            relaunchReason = "처음 시작";
+            log(
+                    "시작: "
+                            + modeTitle(mode)
+                            + " · 기기 "
+                            + devices
+                            + " · 속도 "
+                            + speed
+                            + " · 척추 선택 "
+                            + c.selSpine
+                            + " · 복부 선택 "
+                            + c.selAbd);
+            if (mode == MODE_APPLY) {
+                // 수정 사항 적용: 기기마다 끝까지 하지 않고 단계별로 묶어서 한다 (모두 끄기 → 10초 → 모두 켜기 → 실행)
+                java.util.Map<Integer, Result> res = runApplyBatch(c, devices);
+                if (stopRequested) lines.append("⏹ 사용자가 중지함\n");
+                for (int dev : devices) {
+                    addResult(dev, c.deviceName(dev), res.get(dev));
+                }
+            } else {
+                for (int k = 0; k < queue.size(); k++) {
+                    if (stopRequested) {
+                        lines.append("⏹ 사용자가 중지함\n");
+                        break;
+                    }
+                    processDevice(k);
+                }
             }
-        } else for (int k = 0; k < queue.size(); k++) {
-            if (stopRequested) {
-                lines.append("⏹ 사용자가 중지함\n");
-                break;
+            // 켜기만 하고 중지돼서 실행하지 못한 기기
+            for (int d : pendingRun.keySet()) {
+                lines.append("❌ ").append(c.deviceName(d)).append(" — 전원은 켰지만 실행하지 못함 (중지)\n");
+                fail++;
             }
+            // 골라 둔 속도는 '모드 변경'을 누른 뒤 한 번의 실행·적용에만 쓴다
+            if ((mode == MODE_RUN || mode == MODE_APPLY) && c.speedPending && !stopRequested) {
+                Config.setSpeedPending(MacroService.this, false);
+            }
+            return summary();
+        }
+
+        private void processDevice(int k) {
             String name = c.deviceName(queue.get(k));
             toast((k + 1) + "/" + queue.size() + "  " + name + "  " + modeLabel(mode) + " 중…");
             final int dev = queue.get(k);
@@ -337,10 +422,53 @@ public class MacroService extends AccessibilityService {
             log("── " + name + (retryPass ? " (네트워크 문제 기기 — 마지막 확인)" : ""));
             netRetryPass = retryPass;
             final ApplyState pend = pendingRun.remove(dev);
+            Result r = firstAttempt(dev, name, pend);
+            for (int attempt = 0; attempt < 2; attempt++) {
+                if (attempt == 1) {
+                    toast(name + " 다시 시도");
+                    relaunchReason = name + " 재시도 (" + r.msg + ")";
+                    r = doDevice(c, mode, name, true, dev);
+                    if (mode == MODE_OFF && r.unverified) r = Result.fail(r.msg).noRetry();
+                }
+                int po =
+                        pend == null
+                                ? powerOnForRun(
+                                        c, mode, r, name, dev, pendingRun, powerOnTried, ponOut)
+                                : 0;
+                if (po == 3) r = ponOut[0];
+                if (po == 2) {
+                    // 켰다 → 실행은 뒤로 (네트워크 문제 기기보다는 앞)
+                    insertPending(queue, retrying, k, dev);
+                    relaunch = stopRequested || !returnToList(c);
+                    return;
+                }
+                if (po == 1 || r.deferred) {
+                    queue.add(dev);
+                    retrying.add(dev);
+                    relaunch = false; // 방금 목록에서 건너뜀(또는 앱을 새로 열었음) → 목록 화면
+                    return;
+                }
+
+                if (attempt == 1) {
+                    if (r.kind == Result.FAIL) {
+                        log("❌ 재시도도 실패: " + r.msg);
+                        snapshot(name + " 재시도 실패 직후");
+                    } else {
+                        log("재시도 결과: " + r.msg);
+                    }
+                    break;
+                }
+                logResult(name, r);
+                if (r.kind != Result.FAIL || r.noRetry || stopRequested) break;
+            }
+            finishDevice(k, dev, name, r);
+        }
+
+        private Result firstAttempt(int dev, String name, ApplyState pend) {
             Result r;
             if (pend != null) {
                 // 앞서 켜 둔 기기: 켠 지 일정 시간이 지난 뒤에 실행한다 (켠 직후 ▶는 먹지 않고 기기가 도로 꺼짐)
-                netRetryPass = true;     // 네트워크 문제가 또 나와도 더 미루지 않고 한 번만 확인
+                netRetryPass = true; // 네트워크 문제가 또 나와도 더 미루지 않고 한 번만 확인
                 log("앞서 켜 둔 기기 — 이제 실행");
                 boolean[] relp = {relaunch};
                 r = runStartLadder(c, pend, dev, name, relp);
@@ -350,20 +478,23 @@ public class MacroService extends AccessibilityService {
                 r = doDevice(c, mode, name, relaunch, dev);
                 if (mode == MODE_OFF && r.unverified) r = Result.fail(r.msg).noRetry();
             }
-            int po = pend == null ? powerOnForRun(c, mode, r, name, dev, pendingRun, powerOnTried, ponOut) : 0;
-            if (po == 3) r = ponOut[0];
-            if (po == 2) {
-                // 켰다 → 실행은 뒤로 (네트워크 문제 기기보다는 앞)
-                insertPending(queue, retrying, k, dev);
-                relaunch = stopRequested || !returnToList(c);
-                continue;
+
+            return r;
+        }
+
+        private void finishDevice(int k, int dev, String name, Result r) {
+            relaunch = stopRequested || !returnToList(c);
+            if (relaunch && !stopRequested && k < queue.size() - 1) {
+                issues++;
+                relaunchReason = name + " 뒤 목록으로 돌아오지 못함";
+                log("⚠ 뒤로가기 3번으로도 목록에 못 돌아옴 → 다음 기기에서 세라젬 앱을 새로 엶");
+                snapshot(name + " 뒤 목록 복귀 실패");
             }
-            if (po == 1 || r.deferred) {
-                queue.add(dev);
-                retrying.add(dev);
-                relaunch = false;    // 방금 목록에서 건너뜀(또는 앱을 새로 열었음) → 목록 화면
-                continue;
-            }
+            recordStatus(dev, r);
+            addResult(dev, name, r);
+        }
+
+        private void logResult(String name, Result r) {
             if (r.kind == Result.FAIL && stopRequested) {
                 log("⏹ 중지 요청으로 멈춤: " + r.msg);
             } else if (r.kind == Result.FAIL && r.expected) {
@@ -372,102 +503,113 @@ public class MacroService extends AccessibilityService {
                 issues++;
                 log("❌ 실패: " + r.msg + (r.noRetry ? " (재시도 안 함)" : ""));
                 snapshot(name + " 실패 직후");
-            }
-            if (r.kind == Result.FAIL && !r.noRetry && !stopRequested) {
-                toast(name + " 다시 시도");
-                relaunchReason = name + " 재시도 (" + r.msg + ")";
-                r = doDevice(c, mode, name, true, dev);
-                if (mode == MODE_OFF && r.unverified) r = Result.fail(r.msg).noRetry();
-                int po2 = pend == null ? powerOnForRun(c, mode, r, name, dev, pendingRun, powerOnTried, ponOut) : 0;
-                if (po2 == 3) r = ponOut[0];
-                if (po2 == 2) {
-                    insertPending(queue, retrying, k, dev);
-                    relaunch = stopRequested || !returnToList(c);
-                    continue;
-                }
-                if (po2 == 1 || r.deferred) {
-                    queue.add(dev);
-                    retrying.add(dev);
-                    relaunch = false;
-                    continue;
-                }
-                if (r.kind == Result.FAIL) {
-                    log("❌ 재시도도 실패: " + r.msg);
-                    snapshot(name + " 재시도 실패 직후");
-                } else {
-                    log("재시도 결과: " + r.msg);
-                }
             } else if (r.kind != Result.FAIL) {
                 log("결과: " + r.msg);
             }
-            // 목록으로 빨리 돌아왔으면 다음 기기는 앱을 다시 열지 않는다
-            relaunch = stopRequested || !returnToList(c);
-            if (relaunch && !stopRequested && k < queue.size() - 1) {
-                issues++;
-                relaunchReason = name + " 뒤 목록으로 돌아오지 못함";
-                log("⚠ 뒤로가기 3번으로도 목록에 못 돌아옴 → 다음 기기에서 세라젬 앱을 새로 엶");
-                snapshot(name + " 뒤 목록 복귀 실패");
-            }
-            if (r.kind == Result.OK) ok++;
-            else if (r.kind == Result.SKIP) skip++;
-            else fail++;
+        }
+
+        private void recordStatus(int dev, Result r) {
             if (mode == MODE_ON && r.kind == Result.OK) poweredOnNow.add(dev);
             // 기기 상태 기억 (화면의 켜짐/실행 색)
             if (mode == MODE_CHECK) {
                 if (r.actual >= 0) {
                     actualNow.put(dev, r.actual);
-                    Config.updateStatus(this, dev, r.actual, Config.ST_ALL & ~r.actual);
+                    Config.updateStatus(
+                            MacroService.this, dev, r.actual, Config.ST_ALL & ~r.actual);
                 }
             } else if (r.setBits != 0 || r.clearBits != 0) {
-                Config.updateStatus(this, dev, r.setBits, r.clearBits);
+                Config.updateStatus(MacroService.this, dev, r.setBits, r.clearBits);
             }
-                if (r.kind != Result.FAIL && !r.keepModified) doneDevices.add(dev);
+        }
+
+        private void addResult(int dev, String name, Result r) {
+            if (r.kind == Result.OK) ok++;
+            else if (r.kind == Result.SKIP) skip++;
+            else fail++;
+            if (r.kind != Result.FAIL && !r.keepModified) doneDevices.add(dev);
             lines.append(r.kind == Result.OK ? "✅ " : r.kind == Result.SKIP ? "➖ " : "❌ ")
-                    .append(name).append(" — ").append(r.msg).append('\n');
+                    .append(name)
+                    .append(" — ")
+                    .append(r.msg)
+                    .append('\n');
         }
-        // 켜기만 하고 중지돼서 실행하지 못한 기기
-        for (int d : pendingRun.keySet()) {
-            lines.append("❌ ").append(c.deviceName(d)).append(" — 전원은 켰지만 실행하지 못함 (중지)\n");
-            fail++;
+
+        private String summary() {
+            String when = new SimpleDateFormat("M월 d일 HH:mm", Locale.KOREA).format(new Date());
+            long secs = (System.currentTimeMillis() - t0 + 500) / 1000;
+            String[] sp = {"안정", "보통", "빠름"};
+            String netNote =
+                    netAlerts > 0
+                            ? "\n⚠ 세라젬 앱 네트워크 알림 " + netAlerts + "번 (통신 불안정) — 자동으로 닫음\n"
+                            : "";
+            // 기준 선택 갱신: 실행 = 지금 선택을 더함 · 적용 = 선택과 똑같이 · 끄기 = 뺌
+            if (mode == MODE_RUN || mode == MODE_ON_RUN)
+                Config.baselineAdd(MacroService.this, c, doneDevices, expectedBefore);
+            else if (mode == MODE_APPLY) Config.baselineSet(MacroService.this, c, doneDevices);
+            else if (mode == MODE_OFF)
+                Config.baselineSet(MacroService.this, c, doneDevices); // 꺼진 뒤에는 지금 선택이 기준
+            else if (mode == MODE_ON)
+                Config.baselineKeepSelected(
+                        MacroService.this, c, poweredOnNow); // 새로 켠 기기: 해제한 부위는 기준에서 뺌
+            if (mode == MODE_CHECK) lines.append(finishCheck(c, expectedBefore, actualNow));
+            String summary =
+                    "["
+                            + when
+                            + "] "
+                            + modeTitle(mode)
+                            + " ("
+                            + sp[Math.max(0, Math.min(2, speed))]
+                            + ", "
+                            + secs
+                            + "초)\n"
+                            + "성공 "
+                            + ok
+                            + " · 건너뜀 "
+                            + skip
+                            + " · 실패 "
+                            + fail
+                            + "\n\n"
+                            + lines
+                            + netNote;
+            boolean problem =
+                    fail > 0 || issues > 0 || netAlerts > 0 || lines.indexOf("확인 안 됨") >= 0;
+            if (problem) recordFailHistory(mode, when, secs, lines.toString());
+            if (issues == 0) {
+                MainActivity.lastIssueReport = buildReport(summary); // 문제가 없어도 진행 기록은 공유할 수 있게
+            } else {
+                String saved = saveIssueReport(summary);
+                summary +=
+                        "\n📝 문제 리포트 "
+                                + issues
+                                + "건 저장"
+                                + (saved != null ? " (" + saved + ")" : "")
+                                + " — 아래 '진행 기록 공유'로 보내주세요";
+            }
+            return summary;
         }
-        // 골라 둔 속도는 '모드 변경'을 누른 뒤 한 번의 실행·적용에만 쓴다
-        if ((mode == MODE_RUN || mode == MODE_APPLY) && c.speedPending && !stopRequested) {
-            Config.setSpeedPending(this, false);
-        }
-        String when = new SimpleDateFormat("M월 d일 HH:mm", Locale.KOREA).format(new Date());
-        long secs = (System.currentTimeMillis() - t0 + 500) / 1000;
-        String[] sp = {"안정", "보통", "빠름"};
-        String netNote = netAlerts > 0 ? "\n⚠ 세라젬 앱 네트워크 알림 " + netAlerts + "번 (통신 불안정) — 자동으로 닫음\n" : "";
-        // 기준 선택 갱신: 실행 = 지금 선택을 더함 · 적용 = 선택과 똑같이 · 끄기 = 뺌
-        if (mode == MODE_RUN || mode == MODE_ON_RUN) Config.baselineAdd(this, c, doneDevices, expectedBefore);
-        else if (mode == MODE_APPLY) Config.baselineSet(this, c, doneDevices);
-        else if (mode == MODE_OFF) Config.baselineSet(this, c, doneDevices);   // 꺼진 뒤에는 지금 선택이 기준
-        else if (mode == MODE_ON) Config.baselineKeepSelected(this, c, poweredOnNow);   // 새로 켠 기기: 해제한 부위는 기준에서 뺌
-        if (mode == MODE_CHECK) lines.append(finishCheck(c, expectedBefore, actualNow));
-        String summary = "[" + when + "] " + modeTitle(mode) + " (" + sp[Math.max(0, Math.min(2, speed))] + ", " + secs + "초)\n"
-                + "성공 " + ok + " · 건너뜀 " + skip + " · 실패 " + fail + "\n\n"
-                + lines + netNote;
-        boolean problem = fail > 0 || issues > 0 || netAlerts > 0 || lines.indexOf("확인 안 됨") >= 0;
-        if (problem) recordFailHistory(mode, when, secs, lines.toString());
-        if (issues == 0) {
-            MainActivity.lastIssueReport = buildReport(summary);   // 문제가 없어도 진행 기록은 공유할 수 있게
-        } else {
-            String saved = saveIssueReport(summary);
-            summary += "\n📝 문제 리포트 " + issues + "건 저장" + (saved != null ? " (" + saved + ")" : "")
-                    + " — 아래 '진행 기록 공유'로 보내주세요";
-        }
-        return summary;
     }
 
     /**
      * 실행인데 기기가 꺼져 있으면 먼저 전원을 켜고(켜지는 것은 기다리지 않음) 실행은 뒤로 미룬다.
      * 반환: 0 = 해당 없음 · 1 = 네트워크 문제로 마지막에 다시 · 2 = 켰음(실행은 pendingRun에 담음) · 3 = 켜기 실패(out[0]에 결과)
      */
-    private int powerOnForRun(Config c, int mode, Result r, String name, int dev,
-                              java.util.Map<Integer, ApplyState> pendingRun, java.util.Set<Integer> tried, Result[] out) {
-        if (mode != MODE_RUN || stopRequested || r.deferred || r.kind != Result.FAIL || !r.expected
-                || r.msg == null || !r.msg.startsWith("전원이 꺼져 있음 — 먼저 켜기")) return 0;
-        if (!tried.add(dev)) return 0;     // 이미 한 번 켜 봤으면 더 켜지 않는다
+    private int powerOnForRun(
+            Config c,
+            int mode,
+            Result r,
+            String name,
+            int dev,
+            java.util.Map<Integer, ApplyState> pendingRun,
+            java.util.Set<Integer> tried,
+            Result[] out) {
+        if (mode != MODE_RUN
+                || stopRequested
+                || r.deferred
+                || r.kind != Result.FAIL
+                || !r.expected
+                || r.msg == null
+                || !r.msg.startsWith("전원이 꺼져 있음 — 먼저 켜기")) return 0;
+        if (!tried.add(dev)) return 0; // 이미 한 번 켜 봤으면 더 켜지 않는다
         log("전원이 꺼져 있음 → 먼저 켜 두고, 켜지는 동안 다른 기기를 실행한 뒤 이 기기를 실행함");
         boolean relOn = !returnToList(c);
         Result on = stepOnce(c, MODE_ON, name, relOn, dev, null);
@@ -476,11 +618,12 @@ public class MacroService extends AccessibilityService {
             on = stepOnce(c, MODE_ON, name, true, dev, null);
         }
         if (on.deferred) {
-            tried.remove(dev);              // 마지막 확인 때 다시 켜 본다
+            tried.remove(dev); // 마지막 확인 때 다시 켜 본다
             return 1;
         }
         log("켜기: " + on.msg);
-        if (on.setBits != 0 || on.clearBits != 0) Config.updateStatus(this, dev, on.setBits, on.clearBits);
+        if (on.setBits != 0 || on.clearBits != 0)
+            Config.updateStatus(this, dev, on.setBits, on.clearBits);
         if (on.kind == Result.FAIL) {
             Result f = Result.fail("전원이 꺼져 있어 켜려 했지만 실패: " + on.msg);
             f.noRetry();
@@ -492,13 +635,14 @@ public class MacroService extends AccessibilityService {
         ps.plan = new ApplyPlan();
         ps.plan.startPg.addAll(c.pagesFor(dev));
         ps.onPressed = true;
-        if (on.kind == Result.OK) ps.onAt = System.currentTimeMillis();   // 실제로 전원을 누른 경우만
+        if (on.kind == Result.OK) ps.onAt = System.currentTimeMillis(); // 실제로 전원을 누른 경우만
         pendingRun.put(dev, ps);
         return 2;
     }
 
     /** 켜 둔 기기의 실행을 큐 뒤쪽에 넣는다 (네트워크 문제로 미뤄진 기기보다는 앞). */
-    private static void insertPending(List<Integer> queue, java.util.Set<Integer> retrying, int k, int dev) {
+    private static void insertPending(
+            List<Integer> queue, java.util.Set<Integer> retrying, int k, int dev) {
         int ins = queue.size();
         for (int j = k + 1; j < queue.size(); j++) {
             if (retrying.contains(queue.get(j))) {
@@ -531,7 +675,9 @@ public class MacroService extends AccessibilityService {
             if (mode == MODE_CHECK) out.add(i);
             else if (mode == MODE_APPLY) {
                 if (c.modified(i)) out.add(i);
-            } else if (mode == MODE_CHANGE || mode == MODE_CHANGE_FAST || mode == MODE_CHANGE_SLOW) {
+            } else if (mode == MODE_CHANGE
+                    || mode == MODE_CHANGE_FAST
+                    || mode == MODE_CHANGE_SLOW) {
                 if (sp) out.add(i);
             } else if (sp || ab) out.add(i);
         }
@@ -539,7 +685,8 @@ public class MacroService extends AccessibilityService {
     }
 
     private static String modeTitle(int mode) {
-        return (mode == MODE_APPLY || mode == MODE_CHECK || isHeatMode(mode) ? "" : "전체 ") + modeLabel(mode);
+        return (mode == MODE_APPLY || mode == MODE_CHECK || isHeatMode(mode) ? "" : "전체 ")
+                + modeLabel(mode);
     }
 
     /** doDeviceInner 결과에 '이 기기가 켜졌다/꺼졌다'는 상태 변화를 덧붙이고, 수정 사항 적용·속도 변경을 이어 붙인다. */
@@ -551,10 +698,11 @@ public class MacroService extends AccessibilityService {
             if (r.kind == Result.OK) r.clearBits |= Config.ST_SPINE | Config.ST_ABD;
         } else if (mode == MODE_OFF && r.kind != Result.FAIL && !r.unverified) {
             r.clearBits |= Config.ST_ALL;
-            Config.setDevSpeed(this, dev, -1);      // 전원을 끄면 속도도 처음으로
+            Config.setDevSpeed(this, dev, -1); // 전원을 끄면 속도도 처음으로
             c.devSpeed.remove(dev);
         }
-        if (r.kind == Result.FAIL && r.expected && r.msg.contains("전원이 꺼져")) r.clearBits |= Config.ST_ALL;
+        if (r.kind == Result.FAIL && r.expected && r.msg.contains("전원이 꺼져"))
+            r.clearBits |= Config.ST_ALL;
         return r;
     }
 
@@ -569,40 +717,7 @@ public class MacroService extends AccessibilityService {
         List<String> pg = pagesOverride != null ? pagesOverride : c.pagesFor(dev);
         String speedMsg = "";
         if (modeRun && !stopRequested && c.selSpine.contains(dev) && pg.contains("1")) {
-            showModePages();
-            goToFirstPage();
-            final String target = c.changeModeName == null || c.changeModeName.trim().isEmpty()
-                    ? "릴렉스 모드" : c.changeModeName.trim();
-            final String no = c.changeModeNo == null ? "" : c.changeModeNo.trim();
-            AccessibilityNodeInfo mb = findCenteredOrVisible(ID_MODES_BTN);
-            if (mb == null) mb = findCenteredOrVisible(ID_SPINE_MODES_BTN);
-            boolean modeOk = (mb != null && !no.isEmpty() && no.equals(norm(mb.getText()))) || isModeCentered(target);
-            if (!modeOk) {
-                // 목·어깨 등 다른 모드 → 릴렉스로 바꾸고 속도도 맞춘다
-                speedOverride = SPEED_LABELS[want];
-                try {
-                    Result sr = changeSpineMode(c);
-                    speedMsg = sr.kind == Result.FAIL ? "모드/속도 변경 실패: " + sr.msg : sr.msg;
-                    if (sr.kind != Result.FAIL && sr.msg.contains("속도 " + SPEED_LABELS[want])) {
-                        Config.setDevSpeed(this, dev, want);
-                        c.devSpeed.put(dev, want);
-                    }
-                } finally {
-                    speedOverride = "";
-                }
-            } else if (c.devSpeedOf(dev) != want) {
-                if (findCenteredOrVisible(ID_SPEED_BTN) == null) {
-                    log("속도 버튼이 보이지 않아 속도 변경은 건너뜀 (상태 '" + centeredPageTexts()[1] + "')");
-                    speedMsg = "속도 " + SPEED_LABELS[want] + " 변경 건너뜀(속도 버튼 없음)";
-                } else {
-                    String sm = quickSpeed(want);
-                    if (("속도 " + SPEED_LABELS[want]).equals(sm)) {
-                        Config.setDevSpeed(this, dev, want);
-                        c.devSpeed.put(dev, want);
-                    }
-                    speedMsg = sm == null ? "속도 버튼 없음" : sm;
-                }
-            }
+            speedMsg = prepareSpeed(c, dev, want);
         }
         if (speedMsg.contains("실패") || speedMsg.contains("못") || speedMsg.contains("확인 안 됨"))
             return Result.fail(speedMsg).noRetry();
@@ -619,21 +734,76 @@ public class MacroService extends AccessibilityService {
         return out;
     }
 
+    private String prepareSpeed(Config c, int dev, int want) {
+        String speedMsg = "";
+        showModePages();
+        goToFirstPage();
+        final String target =
+                c.changeModeName == null || c.changeModeName.trim().isEmpty()
+                        ? "릴렉스 모드"
+                        : c.changeModeName.trim();
+        final String no = c.changeModeNo == null ? "" : c.changeModeNo.trim();
+        AccessibilityNodeInfo mb = findCenteredOrVisible(ID_MODES_BTN);
+        if (mb == null) mb = findCenteredOrVisible(ID_SPINE_MODES_BTN);
+        boolean modeOk =
+                (mb != null && !no.isEmpty() && no.equals(norm(mb.getText())))
+                        || isModeCentered(target);
+        if (!modeOk) {
+            // 목·어깨 등 다른 모드 → 릴렉스로 바꾸고 속도도 맞춘다
+            speedOverride = SPEED_LABELS[want];
+            try {
+                Result sr = changeSpineMode(c);
+                speedMsg = sr.kind == Result.FAIL ? "모드/속도 변경 실패: " + sr.msg : sr.msg;
+                if (sr.kind != Result.FAIL && sr.msg.contains("속도 " + SPEED_LABELS[want])) {
+                    Config.setDevSpeed(this, dev, want);
+                    c.devSpeed.put(dev, want);
+                }
+            } finally {
+                speedOverride = "";
+            }
+        } else if (c.devSpeedOf(dev) != want) {
+            if (findCenteredOrVisible(ID_SPEED_BTN) == null) {
+                log("속도 버튼이 보이지 않아 속도 변경은 건너뜀 (상태 '" + centeredPageTexts()[1] + "')");
+                speedMsg = "속도 " + SPEED_LABELS[want] + " 변경 건너뜀(속도 버튼 없음)";
+            } else {
+                String sm = quickSpeed(want);
+                if (("속도 " + SPEED_LABELS[want]).equals(sm)) {
+                    Config.setDevSpeed(this, dev, want);
+                    c.devSpeed.put(dev, want);
+                }
+                speedMsg = sm == null ? "속도 버튼 없음" : sm;
+            }
+        }
+        return speedMsg;
+    }
+
     /** 속도 버튼 → 저속/정속/고속 → ✓ 완료. 기다림을 최소로 한다. 속도 버튼이 없으면 null. */
     private String quickSpeed(int want) {
-        String rid = "kr.co.ceragem.iot:id/speed_" + new String[]{"low", "constant", "high"}[want];
+        String rid = "kr.co.ceragem.iot:id/speed_" + new String[] {"low", "constant", "high"}[want];
         AccessibilityNodeInfo btn = findCenteredOrVisible(ID_SPEED_BTN);
         if (stopRequested || btn == null || !clickNode(btn)) return "속도 버튼 못 누름";
         AccessibilityNodeInfo radio = waitFor(() -> findById(rid), 3000);
-        if (radio == null || !radio.isVisibleToUser() || !radio.isEnabled()
+        if (radio == null
+                || !radio.isVisibleToUser()
+                || !radio.isEnabled()
                 || (!radio.isChecked() && !clickNode(radio))) return "속도 선택 실패";
-        if (waitFor(() -> {
-            AccessibilityNodeInfo r = findById(rid);
-            return r != null && (r.isChecked() || r.isSelected()) ? r : null;
-        }, 2000) == null) return "속도 선택 확인 실패";
+        if (waitFor(
+                        () -> {
+                            AccessibilityNodeInfo r = findById(rid);
+                            return r != null && (r.isChecked() || r.isSelected()) ? r : null;
+                        },
+                        2000)
+                == null) return "속도 선택 확인 실패";
         AccessibilityNodeInfo done = findById(ID_SHEET_DONE);
-        if (done == null || !clickNode(done) || waitFor(() -> findById(rid) == null
-                ? findCenteredOrVisible(ID_SPEED_BTN) : null, 3000) == null) return "속도 저장 확인 실패";
+        if (done == null
+                || !clickNode(done)
+                || waitFor(
+                                () ->
+                                        findById(rid) == null
+                                                ? findCenteredOrVisible(ID_SPEED_BTN)
+                                                : null,
+                                3000)
+                        == null) return "속도 저장 확인 실패";
         return "속도 " + SPEED_LABELS[want];
     }
 
@@ -641,7 +811,7 @@ public class MacroService extends AccessibilityService {
         final List<Integer> steps = new ArrayList<>();
         final List<String> startPg = new ArrayList<>();
         boolean gated = false;
-        boolean convert = false;   // 척추+복부를 하던 기기를 복부만으로 바꾸는 경우 (꼼꼼히 확인하며 누르는 경우는 이것뿐)
+        boolean convert = false; // 척추+복부를 하던 기기를 복부만으로 바꾸는 경우 (꼼꼼히 확인하며 누르는 경우는 이것뿐)
     }
 
     private static class ApplyState {
@@ -650,7 +820,7 @@ public class MacroService extends AccessibilityService {
         boolean anyOk, failed, noRetry, expected, onPressed;
         int doneSteps;
         long offAt;
-        long onAt;      // 전원 켜기를 누른 시각 (켠 직후엔 ▶가 먹지 않아서, 누르기 전에 이 시각부터 기다린다)
+        long onAt; // 전원 켜기를 누른 시각 (켠 직후엔 ▶가 먹지 않아서, 누르기 전에 이 시각부터 기다린다)
     }
 
     /** 전원을 켠 뒤 ▶를 누르기까지 기다리는 최소 시간(ms). 시도 순서(0,1,2)마다 늘린다. */
@@ -677,7 +847,7 @@ public class MacroService extends AccessibilityService {
      */
     private ApplyPlan planApply(Config c, int dev, boolean aOff, boolean aOn, boolean aRun) {
         boolean sp = c.selSpine.contains(dev), ab = c.selAbd.contains(dev);
-        boolean bsp = c.effBaseSpine(dev), bab = c.effBaseAbd(dev);   // 꺼져 있다고 알면 아무것도 안 돌던 것
+        boolean bsp = c.effBaseSpine(dev), bab = c.effBaseAbd(dev); // 꺼져 있다고 알면 아무것도 안 돌던 것
         ApplyPlan p = new ApplyPlan();
         if (!sp && !ab) {
             if (bsp || bab) {
@@ -685,21 +855,7 @@ public class MacroService extends AccessibilityService {
                 else p.gated = true;
             }
         } else if (bsp && !sp) {
-            if (aOff) {
-                p.steps.add(MODE_OFF);
-                if (ab) {
-                    if (aOn && aRun) {
-                        p.convert = true;
-                        p.steps.add(MODE_ON);
-                        p.startPg.add("2");
-                        p.steps.add(MODE_RUN);
-                    } else {
-                        p.gated = true;
-                    }
-                }
-            } else {
-                p.gated = true;
-            }
+            planAbdomenOnly(p, aOff, aOn, aRun);
         } else {
             if (bab && !ab) {
                 if (aOff) p.steps.add(MODE_STOP_ABD);
@@ -719,6 +875,22 @@ public class MacroService extends AccessibilityService {
         return p;
     }
 
+    private void planAbdomenOnly(ApplyPlan p, boolean aOff, boolean aOn, boolean aRun) {
+        if (!aOff) {
+            p.gated = true;
+            return;
+        }
+        p.steps.add(MODE_OFF);
+        if (!aOn || !aRun) {
+            p.gated = true;
+            return;
+        }
+        p.convert = true;
+        p.steps.add(MODE_ON);
+        p.startPg.add("2");
+        p.steps.add(MODE_RUN);
+    }
+
     private Result stepOnce(Config c, int m, String name, boolean rel, int dev, List<String> pg) {
         pagesOverride = pg;
         try {
@@ -730,7 +902,8 @@ public class MacroService extends AccessibilityService {
 
     private boolean phaseNeeds(ApplyState s, int phase) {
         if (s.failed) return false;
-        if (phase == MODE_OFF) return s.plan.steps.contains(MODE_OFF) || s.plan.steps.contains(MODE_STOP_ABD);
+        if (phase == MODE_OFF)
+            return s.plan.steps.contains(MODE_OFF) || s.plan.steps.contains(MODE_STOP_ABD);
         return s.plan.steps.contains(phase);
     }
 
@@ -751,35 +924,7 @@ public class MacroService extends AccessibilityService {
         for (int phase : phases) {
             if (stopRequested) break;
             // 단계마다: 번호 순서로 하되 '네트워크 연결안됨' 기기는 맨 뒤로 미룬다 (처음 한 기기만 바로 조치)
-            final List<Integer> queue = new ArrayList<>();
-            for (int d : devices) if (phaseNeeds(st.get(d), phase)) queue.add(d);
-            final java.util.Set<Integer> retrying = new java.util.TreeSet<>();
-            netInlineUsed = false;
-            for (int qi = 0; qi < queue.size(); qi++) {
-                if (stopRequested) break;
-                final int d = queue.get(qi);
-                ApplyState s = st.get(d);
-                if (!phaseNeeds(s, phase)) continue;
-                String name = c.deviceName(d);
-                String pl = phase == MODE_OFF ? "끄기" : phase == MODE_ON ? "켜기" : "실행";
-                final boolean retryPass = retrying.contains(d);
-                toast(pl + " " + (qi + 1) + "/" + queue.size() + "  " + name);
-                log("── " + name + " · " + pl + (retryPass ? " (네트워크 문제 기기 — 마지막 확인)" : ""));
-                netRetryPass = retryPass;
-                boolean deferred = applyPhaseStep(c, s, d, name, phase, rel);
-                if (deferred) {
-                    queue.add(d);
-                    retrying.add(d);
-                    rel[0] = false;
-                    continue;
-                }
-                rel[0] = stopRequested || !returnToList(c);
-                if (rel[0] && !stopRequested) {
-                    issues++;
-                    relaunchReason = name + " 뒤 목록으로 돌아오지 못함";
-                    log("⚠ 뒤로가기 3번으로도 목록에 못 돌아옴 → 다음 기기에서 세라젬 앱을 새로 엶");
-                }
-            }
+            applyPhase(c, devices, st, phase, rel);
         }
         netRetryPass = false;
         java.util.Map<Integer, Result> out = new java.util.LinkedHashMap<>();
@@ -797,16 +942,58 @@ public class MacroService extends AccessibilityService {
                 r.keepModified = true;
             } else {
                 r = s.anyOk ? Result.ok(s.msg.toString()) : Result.skip(s.msg.toString());
-                r.keepModified = s.plan.gated || s.doneSteps < total;   // 중간에 멈췄거나 못 한 단계가 있으면 '수정됨'으로 남김
+                r.keepModified =
+                        s.plan.gated || s.doneSteps < total; // 중간에 멈췄거나 못 한 단계가 있으면 '수정됨'으로 남김
             }
             out.put(d, r);
         }
         return out;
     }
 
+    private void applyPhase(
+            Config c,
+            List<Integer> devices,
+            java.util.Map<Integer, ApplyState> st,
+            int phase,
+            boolean[] rel) {
+        final List<Integer> queue = new ArrayList<>();
+        for (int d : devices) if (phaseNeeds(st.get(d), phase)) queue.add(d);
+        final java.util.Set<Integer> retrying = new java.util.TreeSet<>();
+        netInlineUsed = false;
+        for (int qi = 0; qi < queue.size(); qi++) {
+            if (stopRequested) break;
+            final int d = queue.get(qi);
+            ApplyState s = st.get(d);
+            if (!phaseNeeds(s, phase)) continue;
+            String name = c.deviceName(d);
+            String pl = phase == MODE_OFF ? "끄기" : phase == MODE_ON ? "켜기" : "실행";
+            final boolean retryPass = retrying.contains(d);
+            toast(pl + " " + (qi + 1) + "/" + queue.size() + "  " + name);
+            log("── " + name + " · " + pl + (retryPass ? " (네트워크 문제 기기 — 마지막 확인)" : ""));
+            netRetryPass = retryPass;
+            boolean deferred = applyPhaseStep(c, s, d, name, phase, rel);
+            if (deferred) {
+                queue.add(d);
+                retrying.add(d);
+                rel[0] = false;
+                continue;
+            }
+            rel[0] = stopRequested || !returnToList(c);
+            if (rel[0] && !stopRequested) {
+                issues++;
+                relaunchReason = name + " 뒤 목록으로 돌아오지 못함";
+                log("⚠ 뒤로가기 3번으로도 목록에 못 돌아옴 → 다음 기기에서 세라젬 앱을 새로 엶");
+            }
+        }
+    }
+
     /** 반환: 네트워크 연결안됨이라 지금은 건너뛰고 마지막에 다시 확인해야 하면 true */
-    private boolean applyPhaseStep(Config c, ApplyState s, int dev, String name, int phase, boolean[] rel) {
-        int m = phase == MODE_OFF ? (s.plan.steps.contains(MODE_OFF) ? MODE_OFF : MODE_STOP_ABD) : phase;
+    private boolean applyPhaseStep(
+            Config c, ApplyState s, int dev, String name, int phase, boolean[] rel) {
+        int m =
+                phase == MODE_OFF
+                        ? (s.plan.steps.contains(MODE_OFF) ? MODE_OFF : MODE_STOP_ABD)
+                        : phase;
         String label = m == MODE_OFF ? "끄기" : m == MODE_ON ? "켜기" : m == MODE_RUN ? "실행" : "복부 멈춤";
         Result r = null;
         if (m == MODE_ON) {
@@ -815,27 +1002,40 @@ public class MacroService extends AccessibilityService {
             r = stepOnce(c, m, name, rel[0], dev, null);
             if (r.deferred) return true;
             if (r.kind != Result.FAIL) s.onPressed = true;
-            if (r.kind == Result.OK) s.onAt = System.currentTimeMillis();   // 실제로 전원을 누른 경우만 (이미 켜져 있으면 기다릴 필요 없음)
+            if (r.kind == Result.OK)
+                s.onAt = System.currentTimeMillis(); // 실제로 전원을 누른 경우만 (이미 켜져 있으면 기다릴 필요 없음)
         } else if (m == MODE_RUN) {
             r = runStartLadder(c, s, dev, name, rel);
             if (r.deferred) return true;
         } else {
-            // 끄기 / 복부 멈춤: 바뀌는 것을 잠깐 보고, 안 바뀌면 목록으로 갔다가 다시 확인 → 그래도 안 바뀌면 앱을 새로 열어 확인
-            for (int a = 0; a < 3 && !stopRequested; a++) {
-                if (a == 1) rel[0] = !returnToList(c);
-                if (a == 2) rel[0] = true;
-                r = stepOnce(c, m, name, rel[0], dev, null);
-                if (r.deferred || r.noRetry || !r.unverified) break;
-                log("꺼짐이 확인되지 않아 " + (a == 0 ? "목록으로 돌아가 다시 확인" : "앱을 새로 열어 다시 확인"));
-            }
+            r = stopForApply(c, m, name, dev, rel);
             if (r != null && r.deferred) return true;
-            if (r != null && r.unverified) {
-                r = Result.fail("전원 버튼을 눌렀지만 꺼짐이 확인되지 않음");
-                r.noRetry();
-            }
         }
-        if (r == null) return false;
-        if (r.setBits != 0 || r.clearBits != 0) Config.updateStatus(this, dev, r.setBits, r.clearBits);
+        if (r != null) recordStep(s, dev, name, m, label, r);
+        return false;
+    }
+
+    private Result stopForApply(Config c, int m, String name, int dev, boolean[] rel) {
+        Result r = null;
+        // 끄기 / 복부 멈춤: 바뀌는 것을 잠깐 보고, 안 바뀌면 목록으로 갔다가 다시 확인 → 그래도 안 바뀌면 앱을 새로 열어 확인
+        for (int a = 0; a < 3 && !stopRequested; a++) {
+            if (a == 1) rel[0] = !returnToList(c);
+            if (a == 2) rel[0] = true;
+            r = stepOnce(c, m, name, rel[0], dev, null);
+            if (r.deferred || r.noRetry || !r.unverified) break;
+            log("꺼짐이 확인되지 않아 " + (a == 0 ? "목록으로 돌아가 다시 확인" : "앱을 새로 열어 다시 확인"));
+        }
+        if (r != null && r.deferred) return r;
+        if (r != null && r.unverified) {
+            r = Result.fail("전원 버튼을 눌렀지만 꺼짐이 확인되지 않음");
+            r.noRetry();
+        }
+        return r;
+    }
+
+    private void recordStep(ApplyState s, int dev, String name, int m, String label, Result r) {
+        if (r.setBits != 0 || r.clearBits != 0)
+            Config.updateStatus(this, dev, r.setBits, r.clearBits);
         if (s.msg.length() > 0) s.msg.append(" → ");
         s.msg.append(label).append(": ").append(r.msg);
         if (m == MODE_OFF && r.kind == Result.OK) s.offAt = System.currentTimeMillis();
@@ -852,7 +1052,6 @@ public class MacroService extends AccessibilityService {
             if (r.kind == Result.OK) s.anyOk = true;
             s.doneSteps++;
         }
-        return false;
     }
 
     /** 끈 지 10초가 안 지났으면 기다린다 (끈 직후에 켜기를 누르면 먹지 않음). */
@@ -904,6 +1103,14 @@ public class MacroService extends AccessibilityService {
             status = collectText(card);
             log("목록 카드: " + clean(status));
         }
+        Result blocked = cardStatus(mode, status);
+        if (blocked != null) return blocked;
+        blocked = openDevice(c, name, card);
+        if (blocked != null) return blocked;
+        return controlDevice(c, mode, dev);
+    }
+
+    private Result cardStatus(int mode, String status) {
         // 목록의 상태 글자는 앱을 막 열었을 때 '사용 가능'으로 먼저 나왔다가 늦게 '(전원 꺼짐)'으로 바뀐다.
         // 그래서 '전원 꺼짐'만 믿고, 켜짐 여부는 기기 화면에서 판단한다.
         boolean off = status.contains("전원 꺼짐");
@@ -928,7 +1135,10 @@ public class MacroService extends AccessibilityService {
             // 방금 전원 켜기를 눌렀다면 목록 글자가 아직 '전원 꺼짐'일 수 있으니 기기 화면에서 판단한다
             if (off && !afterPowerOn) return Result.fail("전원이 꺼져 있음 — 먼저 켜기").expected();
         }
+        return null;
+    }
 
+    private Result openDevice(Config c, String name, AccessibilityNodeInfo card) {
         // 기기 화면이 열렸는지: 꺼진 화면(가운데 전원) 또는 켜진 화면(오른쪽 위 전원·▶·뒤로) 중 하나.
         // 네트워크 알림 창이 터치를 가로채면 목록에 그대로 있으므로 카드를 다시 누른다(최대 3번).
         AccessibilityNodeInfo detail = null;
@@ -941,15 +1151,18 @@ public class MacroService extends AccessibilityService {
                 log("기기 화면이 안 열려 카드 다시 누름 (" + attempt + "번째)");
             }
             if (!clickNode(card)) return Result.fail("기기 카드를 누르지 못함");
-            detail = waitFor(() -> {
-                AccessibilityNodeInfo n = findById(c.powerId);
-                if (n == null) n = findById(ID_POWER_OFF);
-                if (n == null) n = findById(ID_PLAY);
-                if (n == null) n = findById(ID_DETAIL_PAGES);
-                if (n == null) n = findById(ID_DETAIL_BACK);
-                if (n == null) n = textContaining("연결이 해제");
-                return n;
-            }, attempt < 3 ? 5000 : 8000);
+            detail =
+                    waitFor(
+                            () -> {
+                                AccessibilityNodeInfo n = findById(c.powerId);
+                                if (n == null) n = findById(ID_POWER_OFF);
+                                if (n == null) n = findById(ID_PLAY);
+                                if (n == null) n = findById(ID_DETAIL_PAGES);
+                                if (n == null) n = findById(ID_DETAIL_BACK);
+                                if (n == null) n = textContaining("연결이 해제");
+                                return n;
+                            },
+                            attempt < 3 ? 5000 : 8000);
         }
         if (detail == null) {
             Result lost = checkDisconnected();
@@ -957,108 +1170,16 @@ public class MacroService extends AccessibilityService {
             return Result.fail("기기 화면이 열리지 않음");
         }
         log("기기 화면 열림 (" + detail.getViewIdResourceName() + ")");
-        {
-            Result lost = checkDisconnected();
-            if (lost != null) return lost;
-        }
-        // 실행·모드 변경: 기기 화면이 '전원을 켜 주세요'면 꺼진 것(목록 글자가 늦게 바뀐 경우)
-        if (mode != MODE_ON && mode != MODE_OFF) {
-            sleep(pick(500, 300, 150));
-            if (mode == MODE_RUN && afterPowerOn) {
-                // 방금 켠 기기: 켜지는 중이면 다 켜질 때까지(최대 12초) 기다린다. 아직 꺼진 화면이면 바로 아래에서 처리.
-                waitFor(() -> {
-                    boolean msg = visibleText("전원을 켜 주세요") != null || visibleText("전원을 켜주세요") != null;
-                    boolean booting = textContaining("켜는 중") != null;
-                    AccessibilityNodeInfo b = findById(ID_POWER_OFF);
-                    if (b != null && b.isVisibleToUser() && !msg && !booting) return b;
-                    if (msg && !booting) return targetRoot();
-                    return null;
-                }, 12000);
-            }
-            if (visibleText("전원을 켜 주세요") != null || visibleText("전원을 켜주세요") != null) {
-                if (mode == MODE_CHECK) {
-                    Result r = Result.skip("전원 꺼짐");
-                    r.actual = 0;
-                    return r;
-                }
-                if (mode == MODE_STOP_ABD) {
-                    Result r = Result.skip("이미 꺼져 있어 멈출 것 없음");
-                    r.clearBits = Config.ST_ALL;
-                    return r;
-                }
-                return Result.fail("전원이 꺼져 있음 — 먼저 켜기").expected();
-            }
-            if (mode == MODE_RUN && textContaining("켜는 중") != null) {
-                log("기기가 켜지는 중 — 켜질 때까지 기다림");
-                waitFor(() -> textContaining("켜는 중") == null ? targetRoot() : null, 15000);
-                sleep(pick(800, 500, 300));
-            }
-        }
+        return checkDisconnected();
+    }
 
-        if (mode == MODE_ON) {
-            // 화면 내용이 다 뜰 때까지: 가운데 전원(꺼짐) 또는 오른쪽 위 전원(켜짐)이 보일 때까지 기다린다
-            waitFor(() -> {
-                AccessibilityNodeInfo a1 = findById(c.powerId);
-                if (a1 != null && a1.isVisibleToUser()) return a1;
-                AccessibilityNodeInfo a2 = findById(ID_POWER_OFF);
-                if (a2 != null && a2.isVisibleToUser()) return a2;
-                return textContaining("켜는 중");
-            }, 3000);
-            sleep(pick(500, 250, 100));
-            if (textContaining("켜는 중") != null) return Result.skip("이미 켜는 중");
-            // findById는 화면에 안 보이는 버튼도 돌려줄 수 있다 → 켜진 기기에서 숨은 버튼을 눌러 꺼 버리지 않도록
-            // '보이는' 가운데 전원 버튼일 때만 누른다
-            AccessibilityNodeInfo power = findById(c.powerId);
-            if (power != null && !power.isVisibleToUser()) power = null;
-            boolean offMsg = visibleText("전원을 켜 주세요") != null || visibleText("전원을 켜주세요") != null;
-            AccessibilityNodeInfo onBtn = findById(ID_POWER_OFF);
-            boolean onScreen = onBtn != null && onBtn.isVisibleToUser();
-            if (power == null && !offMsg) {
-                return onScreen ? Result.skip("이미 켜져 있음") : Result.fail("기기 상태를 확인하지 못함");
-            }
-            if (power == null) return Result.fail("가운데 전원 버튼을 찾지 못함");
-            if (onScreen && !offMsg) return Result.skip("이미 켜져 있음");
-            if (!clickNode(power)) return Result.fail("전원 버튼을 누르지 못함");
-            AccessibilityNodeInfo powered = waitFor(() -> {
-                AccessibilityNodeInfo powerOffNode = findById(ID_POWER_OFF);
-                if (powerOffNode != null && powerOffNode.isVisibleToUser() && visibleText("전원을 켜 주세요") == null
-                        && visibleText("전원을 켜주세요") == null) return powerOffNode;
-                return textContaining("켜는 중");
-            }, 6000);
-            return powered == null ? Result.fail("전원 켜짐 확인 실패").noRetry() : Result.ok("전원 켜짐 또는 켜는 중 확인");
-        }
-        if (mode == MODE_OFF) {
-            sleep(pick(800, 400, 200));
-            if (visibleText("전원을 켜 주세요") != null || visibleText("전원을 켜주세요") != null) {
-                return Result.skip("이미 꺼져 있음");
-            }
-            AccessibilityNodeInfo offBtn = findOffButton();
-            if (offBtn != null && !offBtn.isVisibleToUser()) {
-                // 마사지 진행 화면이 앞에 있으면 첫 화면으로 되돌린 뒤 다시 찾는다
-                AccessibilityNodeInfo pages = findById(ID_DETAIL_PAGES);
-                if (pages != null) {
-                    pages.performAction(AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD);
-                    sleep(pick(1200, 900, 700));
-                    AccessibilityNodeInfo again = findOffButton();
-                    if (again != null) offBtn = again;
-                }
-            }
-            if (offBtn == null || !offBtn.isVisibleToUser() || !offBtn.isEnabled() || stopRequested) return Result.fail("오른쪽 위 전원 버튼을 찾지 못함");
-            if (!offBtn.performAction(AccessibilityNodeInfo.ACTION_CLICK) && !clickNode(offBtn)) {
-                return Result.fail("전원 버튼을 누르지 못함");
-            }
-            confirmDialogIfAny();
-            // '끄는 중'이나 '전원을 켜 주세요'로 바뀌면 바로 다음 기기로
-            AccessibilityNodeInfo done = waitFor(() -> {
-                AccessibilityNodeInfo a = visibleText("전원을 켜 주세요");
-                if (a == null) a = visibleText("전원을 켜주세요");
-                if (a == null) a = textContaining("끄는 중");
-                return a;
-            }, pick(3500, 3000, 2500));
-            if (done != null) return Result.ok("껐음");
-            return Result.fail("전원 버튼 누름 (꺼짐 확인 안 됨)").noRetry();
-        }
-        if (mode == MODE_CHANGE || mode == MODE_CHANGE_FAST || mode == MODE_CHANGE_SLOW) return changeSpineMode(c);
+    private Result controlDevice(Config c, int mode, int dev) {
+        if (mode == MODE_ON) return powerOn(c);
+        if (mode == MODE_OFF) return powerOff();
+        Result blocked = checkPower(mode);
+        if (blocked != null) return blocked;
+        if (mode == MODE_CHANGE || mode == MODE_CHANGE_FAST || mode == MODE_CHANGE_SLOW)
+            return changeSpineMode(c);
         if (mode == MODE_CHECK) return checkDevice(c);
         if (mode == MODE_STOP_ABD) return stopAbdomen(c);
         if (isHeatMode(mode)) {
@@ -1068,8 +1189,132 @@ public class MacroService extends AccessibilityService {
         return runWithSpeed(c, dev);
     }
 
+    private Result checkPower(int mode) {
+        sleep(pick(500, 300, 150));
+        if (mode == MODE_RUN && afterPowerOn) {
+            waitAfterPowerOn();
+        }
+        if (visibleText("전원을 켜 주세요") != null || visibleText("전원을 켜주세요") != null) {
+            if (mode == MODE_CHECK) {
+                Result r = Result.skip("전원 꺼짐");
+                r.actual = 0;
+                return r;
+            }
+            if (mode == MODE_STOP_ABD) {
+                Result r = Result.skip("이미 꺼져 있어 멈출 것 없음");
+                r.clearBits = Config.ST_ALL;
+                return r;
+            }
+            return Result.fail("전원이 꺼져 있음 — 먼저 켜기").expected();
+        }
+        if (mode == MODE_RUN && textContaining("켜는 중") != null) {
+            log("기기가 켜지는 중 — 켜질 때까지 기다림");
+            waitFor(() -> textContaining("켜는 중") == null ? targetRoot() : null, 15000);
+            sleep(pick(800, 500, 300));
+        }
+        return null;
+    }
+
+    private void waitAfterPowerOn() {
+        // 방금 켠 기기: 켜지는 중이면 다 켜질 때까지(최대 12초) 기다린다. 아직 꺼진 화면이면 바로 아래에서 처리.
+        waitFor(
+                () -> {
+                    boolean msg =
+                            visibleText("전원을 켜 주세요") != null || visibleText("전원을 켜주세요") != null;
+                    boolean booting = textContaining("켜는 중") != null;
+                    AccessibilityNodeInfo b = findById(ID_POWER_OFF);
+                    if (b != null && b.isVisibleToUser() && !msg && !booting) return b;
+                    if (msg && !booting) return targetRoot();
+                    return null;
+                },
+                12000);
+    }
+
+    private Result powerOn(Config c) {
+        // 화면 내용이 다 뜰 때까지: 가운데 전원(꺼짐) 또는 오른쪽 위 전원(켜짐)이 보일 때까지 기다린다
+        waitFor(
+                () -> {
+                    AccessibilityNodeInfo a1 = findById(c.powerId);
+                    if (a1 != null && a1.isVisibleToUser()) return a1;
+                    AccessibilityNodeInfo a2 = findById(ID_POWER_OFF);
+                    if (a2 != null && a2.isVisibleToUser()) return a2;
+                    return textContaining("켜는 중");
+                },
+                3000);
+        sleep(pick(500, 250, 100));
+        if (textContaining("켜는 중") != null) return Result.skip("이미 켜는 중");
+        // findById는 화면에 안 보이는 버튼도 돌려줄 수 있다 → 켜진 기기에서 숨은 버튼을 눌러 꺼 버리지 않도록
+        // '보이는' 가운데 전원 버튼일 때만 누른다
+        AccessibilityNodeInfo power = findById(c.powerId);
+        if (power != null && !power.isVisibleToUser()) power = null;
+        boolean offMsg = visibleText("전원을 켜 주세요") != null || visibleText("전원을 켜주세요") != null;
+        AccessibilityNodeInfo onBtn = findById(ID_POWER_OFF);
+        boolean onScreen = onBtn != null && onBtn.isVisibleToUser();
+        if (power == null && !offMsg) {
+            return onScreen ? Result.skip("이미 켜져 있음") : Result.fail("기기 상태를 확인하지 못함");
+        }
+        if (power == null) return Result.fail("가운데 전원 버튼을 찾지 못함");
+        if (onScreen && !offMsg) return Result.skip("이미 켜져 있음");
+        if (!clickNode(power)) return Result.fail("전원 버튼을 누르지 못함");
+        return confirmPowerOn();
+    }
+
+    private Result confirmPowerOn() {
+        AccessibilityNodeInfo powered =
+                waitFor(
+                        () -> {
+                            AccessibilityNodeInfo powerOffNode = findById(ID_POWER_OFF);
+                            if (powerOffNode != null
+                                    && powerOffNode.isVisibleToUser()
+                                    && visibleText("전원을 켜 주세요") == null
+                                    && visibleText("전원을 켜주세요") == null) return powerOffNode;
+                            return textContaining("켜는 중");
+                        },
+                        6000);
+        return powered == null
+                ? Result.fail("전원 켜짐 확인 실패").noRetry()
+                : Result.ok("전원 켜짐 또는 켜는 중 확인");
+    }
+
+    private Result powerOff() {
+        sleep(pick(800, 400, 200));
+        if (visibleText("전원을 켜 주세요") != null || visibleText("전원을 켜주세요") != null) {
+            return Result.skip("이미 꺼져 있음");
+        }
+        AccessibilityNodeInfo offBtn = findOffButton();
+        if (offBtn != null && !offBtn.isVisibleToUser()) {
+            // 마사지 진행 화면이 앞에 있으면 첫 화면으로 되돌린 뒤 다시 찾는다
+            AccessibilityNodeInfo pages = findById(ID_DETAIL_PAGES);
+            if (pages != null) {
+                pages.performAction(AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD);
+                sleep(pick(1200, 900, 700));
+                AccessibilityNodeInfo again = findOffButton();
+                if (again != null) offBtn = again;
+            }
+        }
+        if (offBtn == null || !offBtn.isVisibleToUser() || !offBtn.isEnabled() || stopRequested)
+            return Result.fail("오른쪽 위 전원 버튼을 찾지 못함");
+        if (!offBtn.performAction(AccessibilityNodeInfo.ACTION_CLICK) && !clickNode(offBtn)) {
+            return Result.fail("전원 버튼을 누르지 못함");
+        }
+        confirmDialogIfAny();
+        // '끄는 중'이나 '전원을 켜 주세요'로 바뀌면 바로 다음 기기로
+        AccessibilityNodeInfo done =
+                waitFor(
+                        () -> {
+                            AccessibilityNodeInfo a = visibleText("전원을 켜 주세요");
+                            if (a == null) a = visibleText("전원을 켜주세요");
+                            if (a == null) a = textContaining("끄는 중");
+                            return a;
+                        },
+                        pick(3500, 3000, 2500));
+        if (done != null) return Result.ok("껐음");
+        return Result.fail("전원 버튼 누름 (꺼짐 확인 안 됨)").noRetry();
+    }
+
     private static final String ID_MODES_BTN = "kr.co.ceragem.iot:id/open_body_parts_modes";
-    private static final String ID_SPINE_MODES_BTN = "kr.co.ceragem.iot:id/open_body_parts_spine_modes";
+    private static final String ID_SPINE_MODES_BTN =
+            "kr.co.ceragem.iot:id/open_body_parts_spine_modes";
     private static final String ID_SHEET_DONE = "kr.co.ceragem.iot:id/do_positive";
     private static final String ID_SHEET_ITEM_TITLE = "kr.co.ceragem.iot:id/item_widget_03";
 
@@ -1077,18 +1322,23 @@ public class MacroService extends AccessibilityService {
     private AccessibilityNodeInfo findSheetItem(String no, String name) {
         AccessibilityNodeInfo root = targetRoot();
         if (root == null) return null;
-        List<AccessibilityNodeInfo> titles = root.findAccessibilityNodeInfosByViewId(ID_SHEET_ITEM_TITLE);
+        List<AccessibilityNodeInfo> titles =
+                root.findAccessibilityNodeInfosByViewId(ID_SHEET_ITEM_TITLE);
         if (titles == null) return null;
         AccessibilityNodeInfo byName = null;
         for (AccessibilityNodeInfo t : titles) {
             if (!t.isVisibleToUser() || t.getText() == null) continue;
             String raw = t.getText().toString();
-            String body = raw.contains("]") ? raw.substring(raw.indexOf(']') + 1).trim() : raw.trim();
+            String body =
+                    raw.contains("]") ? raw.substring(raw.indexOf(']') + 1).trim() : raw.trim();
             String n = norm(body);
             if (!no.isEmpty() && n.startsWith(no + ".")) {
-                if (name.isEmpty() || n.contains(norm(name))) return t;   // 번호와 이름 둘 다 맞으면 바로
+                if (name.isEmpty() || n.contains(norm(name))) return t; // 번호와 이름 둘 다 맞으면 바로
                 continue;
-            } else if (no.isEmpty() && !name.isEmpty() && n.contains(norm(name)) && byName == null) {
+            } else if (no.isEmpty()
+                    && !name.isEmpty()
+                    && n.contains(norm(name))
+                    && byName == null) {
                 byName = t;
             }
         }
@@ -1107,9 +1357,11 @@ public class MacroService extends AccessibilityService {
 
     /** 척추(첫 번째) 페이지의 모드를 설정한 모드(기본: 릴렉스 모드)로 바꾼다. ▶는 누르지 않는다. */
     private Result changeSpineMode(Config c) {
-        final String target = c.changeModeName == null || c.changeModeName.trim().isEmpty()
-                ? "릴렉스 모드" : c.changeModeName.trim();
-        final String shortName = target.replace("모드", "").trim();   // "릴렉스"
+        final String target =
+                c.changeModeName == null || c.changeModeName.trim().isEmpty()
+                        ? "릴렉스 모드"
+                        : c.changeModeName.trim();
+        final String shortName = target.replace("모드", "").trim(); // "릴렉스"
         sleep(pick(1200, 800, 500));
         showModePages();
 
@@ -1125,17 +1377,29 @@ public class MacroService extends AccessibilityService {
             String spMsg = applySpeed(c);
             String base = "이미 " + target + (no.isEmpty() ? "" : " (모드 " + no + ")");
             return spMsg.startsWith("속도 ") && !spMsg.contains("이미") && !spMsg.contains("못")
-                    ? Result.ok(base + " / " + spMsg) : Result.skip(base + (spMsg.isEmpty() ? "" : " / " + spMsg));
+                    ? Result.ok(base + " / " + spMsg)
+                    : Result.skip(base + (spMsg.isEmpty() ? "" : " / " + spMsg));
         }
+        Result error = openSpineSheet(btn);
+        if (error != null) return error;
+        error = pickSpineItem(no, shortName);
+        if (error != null) return error;
+        return confirmSpineMode(c, target, no, shortName);
+    }
+
+    private Result openSpineSheet(AccessibilityNodeInfo btn) {
         if (!btn.performAction(AccessibilityNodeInfo.ACTION_CLICK) && !clickNode(btn)) {
             return Result.fail("모드 버튼을 누르지 못함");
         }
 
         // 모드 선택 창(아래에서 올라오는 시트)이 뜰 때까지
-        AccessibilityNodeInfo sheet = waitFor(() -> {
-            AccessibilityNodeInfo n = findById(ID_SHEET_DONE);
-            return n != null ? n : findById(ID_SHEET_ITEM_TITLE);
-        }, 4000);
+        AccessibilityNodeInfo sheet =
+                waitFor(
+                        () -> {
+                            AccessibilityNodeInfo n = findById(ID_SHEET_DONE);
+                            return n != null ? n : findById(ID_SHEET_ITEM_TITLE);
+                        },
+                        4000);
         if (sheet == null) {
             log("모드 선택 창이 뜨지 않음");
             snapshot("모드 버튼 누른 뒤");
@@ -1157,8 +1421,10 @@ public class MacroService extends AccessibilityService {
             autoTab.performAction(AccessibilityNodeInfo.ACTION_CLICK);
             sleep(pick(800, 500, 350));
         }
+        return null;
+    }
 
-        // "[표준]2.릴렉스" 같은 항목 찾기 — 번호("2.") 또는 이름("릴렉스")으로
+    private Result pickSpineItem(String no, String shortName) {
         AccessibilityNodeInfo item = waitFor(() -> findSheetItem(no, shortName), 3000);
         if (item == null) {
             log("모드 목록에서 '" + no + "." + shortName + "' 항목을 찾지 못함");
@@ -1169,12 +1435,17 @@ public class MacroService extends AccessibilityService {
         log("모드 항목 선택: " + item.getText());
         // 줄 전체(누를 수 있는 부모)를 누른다. 오른쪽 ＋ 버튼은 누르지 않는다.
         AccessibilityNodeInfo row = item.getParent();
-        boolean picked = row != null && row.isClickable() && row.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+        boolean picked =
+                row != null
+                        && row.isClickable()
+                        && row.performAction(AccessibilityNodeInfo.ACTION_CLICK);
         if (!picked) picked = clickNode(item);
         if (!picked) return Result.fail("모드 항목을 누르지 못함");
         sleep(pick(700, 450, 300));
+        return null;
+    }
 
-        // ✓ 완료
+    private Result confirmSpineMode(Config c, String target, String no, String shortName) {
         AccessibilityNodeInfo doneBtn = findById(ID_SHEET_DONE);
         if (doneBtn == null) doneBtn = visibleTextContaining("완료");
         if (doneBtn != null) {
@@ -1183,12 +1454,17 @@ public class MacroService extends AccessibilityService {
             log("완료 버튼을 찾지 못함");
         }
         sleep(pick(800, 500, 300));
-        AccessibilityNodeInfo done = waitFor(() -> {
-            if (isModeCentered(target)) return targetRoot();
-            AccessibilityNodeInfo b = findCenteredOrVisible(ID_MODES_BTN);
-            if (b == null) b = findCenteredOrVisible(ID_SPINE_MODES_BTN);
-            return (b != null && !no.isEmpty() && no.equals(norm(b.getText()))) ? b : null;
-        }, 4000);
+        AccessibilityNodeInfo done =
+                waitFor(
+                        () -> {
+                            if (isModeCentered(target)) return targetRoot();
+                            AccessibilityNodeInfo b = findCenteredOrVisible(ID_MODES_BTN);
+                            if (b == null) b = findCenteredOrVisible(ID_SPINE_MODES_BTN);
+                            return (b != null && !no.isEmpty() && no.equals(norm(b.getText())))
+                                    ? b
+                                    : null;
+                        },
+                        4000);
         if (done != null) {
             // 모드를 바꾸면 속도가 '정속'으로 돌아가므로, 설정한 속도로 다시 맞춘다
             String spMsg = applySpeed(c);
@@ -1213,10 +1489,14 @@ public class MacroService extends AccessibilityService {
     /** 모드별 목표 온도(위→아래 4칸). -1 = 그 칸은 건드리지 않음. */
     private static int[] heatTargets(int mode) {
         switch (mode) {
-            case MODE_HEAT_OFF: return new int[]{0, 0, 0, 0};
-            case MODE_HEAT_BASE: return new int[]{44, 44, 44, 37};
-            case MODE_HEAT_HIGH: return new int[]{50, 50, 50, 50};
-            default: return new int[]{-1, -1, -1, 50};      // 복부만 높게
+            case MODE_HEAT_OFF:
+                return new int[] {0, 0, 0, 0};
+            case MODE_HEAT_BASE:
+                return new int[] {44, 44, 44, 37};
+            case MODE_HEAT_HIGH:
+                return new int[] {50, 50, 50, 50};
+            default:
+                return new int[] {-1, -1, -1, 50}; // 복부만 높게
         }
     }
 
@@ -1249,12 +1529,14 @@ public class MacroService extends AccessibilityService {
             if (inc == null || inc.isEmpty() || !inc.get(0).isVisibleToUser()) continue;
             rows.add(ch);
         }
-        java.util.Collections.sort(rows, (a, b) -> {
-            Rect ra = new Rect(), rb = new Rect();
-            a.getBoundsInScreen(ra);
-            b.getBoundsInScreen(rb);
-            return Integer.compare(ra.top, rb.top);
-        });
+        java.util.Collections.sort(
+                rows,
+                (a, b) -> {
+                    Rect ra = new Rect(), rb = new Rect();
+                    a.getBoundsInScreen(ra);
+                    b.getBoundsInScreen(rb);
+                    return Integer.compare(ra.top, rb.top);
+                });
         return rows;
     }
 
@@ -1263,8 +1545,8 @@ public class MacroService extends AccessibilityService {
         if (raw == null) return -1;
         String t = raw.trim();
         if ("OFF".equalsIgnoreCase(t) || "꺼짐".equals(t)) return 0;
-        java.util.regex.Matcher m = java.util.regex.Pattern.compile(
-                "([0-9]{1,2})\\s*(?:℃|°[Cc]?)?").matcher(t);
+        java.util.regex.Matcher m =
+                java.util.regex.Pattern.compile("([0-9]{1,2})\\s*(?:℃|°[Cc]?)?").matcher(t);
         if (!m.matches()) return -1;
         int value = Integer.parseInt(m.group(1));
         return value <= 50 ? value : -1;
@@ -1307,10 +1589,13 @@ public class MacroService extends AccessibilityService {
     private boolean heatPress(int idx, boolean up, boolean batch, int before) {
         List<AccessibilityNodeInfo> rows = heatRows();
         if (rows.size() != 4 || heatValue(rows.get(idx)) != before) return false;
-        List<AccessibilityNodeInfo> bs = rows.get(idx).findAccessibilityNodeInfosByViewId(up ? ID_TEMP_INC : ID_TEMP_DEC);
+        List<AccessibilityNodeInfo> bs =
+                rows.get(idx).findAccessibilityNodeInfosByViewId(up ? ID_TEMP_INC : ID_TEMP_DEC);
         if (bs == null || bs.size() != 1 || !batchMatches(batch)) return false;
         AccessibilityNodeInfo b = bs.get(0);
-        return b.isEnabled() && b.isVisibleToUser() && !stopRequested
+        return b.isEnabled()
+                && b.isVisibleToUser()
+                && !stopRequested
                 && b.performAction(AccessibilityNodeInfo.ACTION_CLICK);
     }
 
@@ -1320,8 +1605,10 @@ public class MacroService extends AccessibilityService {
             if (cur == target) return true;
             if (!heatPress(idx, target > cur, batch, cur)) return false;
             int next = heatWaitChange(idx, cur, pick(1800, 1500, 1200));
-            if (next < 0 || next == cur || (target > cur ? next < cur || next > target
-                    : next > cur || next < target)) return false;
+            if (next < 0
+                    || next == cur
+                    || (target > cur ? next < cur || next > target : next > cur || next < target))
+                return false;
             cur = next;
         }
         return false;
@@ -1342,32 +1629,55 @@ public class MacroService extends AccessibilityService {
             log("일괄 온도 설정: 체크 상태를 읽을 수 없음");
             return false;
         }
-        log("일괄 온도 설정: 지금 " + (cb.isChecked() ? "켜짐" : "꺼짐") + " → " + (want ? "켜기" : "끄기") + " 필요: " + (cb.isChecked() != want));
+        log(
+                "일괄 온도 설정: 지금 "
+                        + (cb.isChecked() ? "켜짐" : "꺼짐")
+                        + " → "
+                        + (want ? "켜기" : "끄기")
+                        + " 필요: "
+                        + (cb.isChecked() != want));
         if (cb.isChecked() == want) return true;
-        if (!cb.isEnabled() || !cb.isVisibleToUser() || stopRequested
+        if (!cb.isEnabled()
+                || !cb.isVisibleToUser()
+                || stopRequested
                 || !cb.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return false;
         sleep(pick(500, 350, 250));
-        AccessibilityNodeInfo again = waitFor(() -> {
-            AccessibilityNodeInfo n = findById(ID_TEMP_BATCH);
-            return n != null && n.isVisibleToUser() && n.isCheckable() && n.isChecked() == want ? n : null;
-        }, 1500);
+        AccessibilityNodeInfo again =
+                waitFor(
+                        () -> {
+                            AccessibilityNodeInfo n = findById(ID_TEMP_BATCH);
+                            return n != null
+                                            && n.isVisibleToUser()
+                                            && n.isCheckable()
+                                            && n.isChecked() == want
+                                    ? n
+                                    : null;
+                        },
+                        1500);
         if (again == null) log("일괄 온도 설정을 눌렀지만 바뀐 것을 확인하지 못함");
         return again != null;
     }
 
     /** 온도 창을 연 채 실패했을 때: 완료는 누르지 않고 닫는다. */
     private boolean closeHeatSheet() {
-        if (stopRequested || findById(ID_TEMP_LIST) == null || !performGlobalAction(GLOBAL_ACTION_BACK)) return false;
+        if (stopRequested
+                || findById(ID_TEMP_LIST) == null
+                || !performGlobalAction(GLOBAL_ACTION_BACK)) return false;
         return heatDetail() != null;
     }
 
     private AccessibilityNodeInfo heatDetail() {
-        return waitFor(() -> findById(ID_TEMP_LIST) == null ? findCenteredOrVisible(ID_TEMP_BTN) : null, 4000);
+        return waitFor(
+                () -> findById(ID_TEMP_LIST) == null ? findCenteredOrVisible(ID_TEMP_BTN) : null,
+                4000);
     }
 
     private boolean openHeatSheet() {
         AccessibilityNodeInfo btn = findCenteredOrVisible(ID_TEMP_BTN);
-        if (btn == null || !btn.isEnabled() || !btn.isVisibleToUser() || stopRequested
+        if (btn == null
+                || !btn.isEnabled()
+                || !btn.isVisibleToUser()
+                || stopRequested
                 || !btn.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return false;
         return waitFor(() -> heatRows().size() == 4 ? targetRoot() : null, 5000) != null;
     }
@@ -1396,8 +1706,13 @@ public class MacroService extends AccessibilityService {
         log("온열 " + heatStr(before) + " → " + heatStr(want));
         if (java.util.Arrays.equals(before, want)) {
             return closeHeatSheet() && alerts == netAlerts && !stopRequested
-                    ? Result.skip("이미 설정됨 " + heatStr(want)) : Result.fail("온도 창 닫힘 확인 실패");
+                    ? Result.skip("이미 설정됨 " + heatStr(want))
+                    : Result.fail("온도 창 닫힘 확인 실패");
         }
+        return adjustHeat(mode, alerts, before, want);
+    }
+
+    private Result adjustHeat(int mode, int alerts, int[] before, int[] want) {
         boolean batch = heatUsesBatch(mode);
         if (stopRequested || !heatSetBatch(batch) || !batchMatches(batch) || alerts != netAlerts)
             return heatFailure("일괄 설정 확인 실패");
@@ -1407,21 +1722,35 @@ public class MacroService extends AccessibilityService {
             if (!heatDrive(i, want[i], batch)) return heatFailure((i + 1) + "번째 온도 조절 실패");
             if (batch && java.util.Arrays.equals(want, heatReadAll())) break;
         }
+        return commitHeat(mode, alerts, batch, want);
+    }
+
+    private Result commitHeat(int mode, int alerts, boolean batch, int[] want) {
         sleep(pick(500, 350, 250));
         AccessibilityNodeInfo done = findById(ID_SHEET_DONE);
-        if (done == null || !done.isVisibleToUser() || !done.isEnabled() || !batchMatches(batch)
-                || !java.util.Arrays.equals(want, heatReadAll()) || alerts != netAlerts || stopRequested
+        if (done == null
+                || !done.isVisibleToUser()
+                || !done.isEnabled()
+                || !batchMatches(batch)
+                || !java.util.Arrays.equals(want, heatReadAll())
+                || alerts != netAlerts
+                || stopRequested
                 || !done.performAction(AccessibilityNodeInfo.ACTION_CLICK))
             return heatFailure("목표 온도 또는 완료 동작 확인 실패");
         if (heatDetail() == null || alerts != netAlerts || stopRequested)
             return Result.fail("완료 후 복귀 확인 실패 — 기기 직접 확인");
+        return confirmHeat(mode, alerts, want);
+    }
+
+    private Result confirmHeat(int mode, int alerts, int[] want) {
         sleep(pick(900, 700, 500));
         if (!openHeatSheet()) return heatFailure("저장 후 온도 창 열기 실패");
         sleep(pick(600, 400, 250));
         int[] saved = heatReadAll();
         log("온열 재조회 " + heatStr(saved));
         if (!java.util.Arrays.equals(want, saved)) return heatFailure("저장값 불일치 " + heatStr(saved));
-        if (!closeHeatSheet() || alerts != netAlerts || stopRequested) return Result.fail("재조회 종료 확인 실패");
+        if (!closeHeatSheet() || alerts != netAlerts || stopRequested)
+            return Result.fail("재조회 종료 확인 실패");
         return Result.ok(modeLabel(mode) + " 앱 설정 재확인 " + heatStr(saved) + "℃");
     }
 
@@ -1429,7 +1758,10 @@ public class MacroService extends AccessibilityService {
 
     /** 속도 버튼 → 저속/정속/고속 고르고 ✓ 완료. 설정이 비어 있으면 아무것도 안 함. */
     private String applySpeed(Config c) {
-        String sp = !speedOverride.isEmpty() ? speedOverride : (c.changeSpeed == null ? "" : c.changeSpeed.trim());
+        String sp =
+                !speedOverride.isEmpty()
+                        ? speedOverride
+                        : (c.changeSpeed == null ? "" : c.changeSpeed.trim());
         int idx = sp.contains("저") ? 0 : sp.contains("정") ? 1 : sp.contains("고") ? 2 : -1;
         return idx < 0 ? "" : quickSpeed(idx);
     }
@@ -1444,6 +1776,7 @@ public class MacroService extends AccessibilityService {
         for (AccessibilityNodeInfo f : found) if (f.isVisibleToUser()) return f;
         return null;
     }
+
     private AccessibilityNodeInfo visibleTextContaining(String part) {
         AccessibilityNodeInfo root = targetRoot();
         if (root == null) return null;
@@ -1464,7 +1797,8 @@ public class MacroService extends AccessibilityService {
     }
 
     /** 첫 번째 페이지(척추)부터 차례로, 적힌 번호의 페이지에서 ▶를 누른다. 모드 이름은 보지 않는다. */
-    private Result runPages(Config c, List<String> pageList, java.util.Set<Integer> stopSet, boolean readOnly) {
+    private Result runPages(
+            Config c, List<String> pageList, java.util.Set<Integer> stopSet, boolean readOnly) {
         List<Integer> pages = new ArrayList<>();
         for (String s : pageList) {
             int n;
@@ -1481,22 +1815,48 @@ public class MacroService extends AccessibilityService {
 
         showModePages();
         goToFirstPage();
-        List<String> started = new ArrayList<>(), already = new ArrayList<>(), unsure = new ArrayList<>(), failed = new ArrayList<>();
-        List<String> stopped = new ArrayList<>(), idle = new ArrayList<>(), seen = new ArrayList<>();
-        int setB = 0, clrB = 0;       // 알게 된 상태 변화 (Config.ST_*)
-        boolean pressedStop = false;  // 멈추려고 ▶를 이미 눌렀으면 자동 재시도 금지(한 번 더 누르면 다시 시작됨)
-        int readBits = 0, readMask = 0;   // 점검: 작동 중인 부위 / 읽은 부위
+        return new PageRun().execute(pages, pid, stopSet, readOnly);
+    }
+
+    private final class PageRun {
+        List<String> started = new ArrayList<>(),
+                already = new ArrayList<>(),
+                unsure = new ArrayList<>(),
+                failed = new ArrayList<>();
+        List<String> stopped = new ArrayList<>(),
+                idle = new ArrayList<>(),
+                seen = new ArrayList<>();
+        int setB = 0, clrB = 0; // 알게 된 상태 변화 (Config.ST_*)
+        boolean pressedStop = false; // 멈추려고 ▶를 이미 눌렀으면 자동 재시도 금지(한 번 더 누르면 다시 시작됨)
+        int readBits = 0, readMask = 0; // 점검: 작동 중인 부위 / 읽은 부위
         // 지나온 페이지의 모드 이름(같은 페이지를 두 번 누르지 않기 위해)
         final java.util.Set<String> visited = new java.util.HashSet<>();
         int current = 1;
-        String first = centeredTitle();
-        if (!first.isEmpty()) visited.add(first);
-        for (int target : pages) {
-            if (stopRequested) break;
-            showModePages();
-            // 페이지 이름이 화면에 자리 잡을 때까지(진행 화면에서 돌아온 직후 등)
-            waitFor(() -> centeredTitle().isEmpty() ? null : targetRoot(), 3000);
-            // 한 칸씩 넘기고, 가운데 모드 이름이 '처음 보는 이름'으로 바뀐 것을 확인한다
+
+        Result execute(
+                List<Integer> pages, String pid, java.util.Set<Integer> stopSet, boolean readOnly) {
+            String first = centeredTitle();
+            if (!first.isEmpty()) visited.add(first);
+            for (int target : pages) {
+                if (stopRequested) break;
+                showModePages();
+                // 페이지 이름이 화면에 자리 잡을 때까지(진행 화면에서 돌아온 직후 등)
+                waitFor(() -> centeredTitle().isEmpty() ? null : targetRoot(), 3000);
+                // 한 칸씩 넘기고, 가운데 모드 이름이 '처음 보는 이름'으로 바뀐 것을 확인한다
+                advance(target, pages);
+                if (current != target) {
+                    issues++;
+                    failed.add(target + "번 페이지로 못 넘어감");
+                    continue;
+                }
+                process(target, pid, stopSet != null && stopSet.contains(target), readOnly);
+                if (!unsure.isEmpty()) break;
+            }
+            if (stopRequested) return Result.fail("중지됨").noRetry();
+            return readOnly ? readResult() : actionResult();
+        }
+
+        private void advance(int target, List<Integer> pages) {
             while (current < target && !stopRequested) {
                 final String before = centeredTitle();
                 if (before.isEmpty()) {
@@ -1509,16 +1869,26 @@ public class MacroService extends AccessibilityService {
                     log("1번 페이지(누르지 않음) 상태 '" + centeredPageTexts()[1] + "'");
                 }
                 if (!scrollModePager(true)) swipeCarousel(true);
-                AccessibilityNodeInfo moved = waitFor(() -> {
-                    String t = centeredTitle();
-                    return (!t.isEmpty() && !visited.contains(t)) ? targetRoot() : null;
-                }, pick(2500, 2000, 1500));
+                AccessibilityNodeInfo moved =
+                        waitFor(
+                                () -> {
+                                    String t = centeredTitle();
+                                    return (!t.isEmpty() && !visited.contains(t))
+                                            ? targetRoot()
+                                            : null;
+                                },
+                                pick(2500, 2000, 1500));
                 if (moved == null) {
-                    swipeCarousel(true);   // 한 번 더 손가락으로 밀어 본다
-                    moved = waitFor(() -> {
-                        String t = centeredTitle();
-                        return (!t.isEmpty() && !visited.contains(t)) ? targetRoot() : null;
-                    }, pick(2500, 2000, 1500));
+                    swipeCarousel(true); // 한 번 더 손가락으로 밀어 본다
+                    moved =
+                            waitFor(
+                                    () -> {
+                                        String t = centeredTitle();
+                                        return (!t.isEmpty() && !visited.contains(t))
+                                                ? targetRoot()
+                                                : null;
+                                    },
+                                    pick(2500, 2000, 1500));
                 }
                 if (moved == null) {
                     log("⚠ " + (current + 1) + "번 페이지로 넘어가지 않음 (가운데 '" + centeredTitle() + "')");
@@ -1528,15 +1898,9 @@ public class MacroService extends AccessibilityService {
                 current++;
                 log(current + "번 페이지로 넘김: '" + before + "' → '" + centeredTitle() + "'");
             }
-            if (current != target) {
-                issues++;
-                failed.add(target + "번 페이지로 못 넘어감");
-                continue;
-            }
-            // ▶가 '지금 가운데 이름의 페이지' 안에서 자리 잡을 때까지 기다린다
-            final String pidW = pid;
-            final String want = centeredTitle();
-            // ▶가 없어도 가운데 페이지의 상태 글자는 읽을 수 있다. (척추 스캔중에는 ▶ 자리에 '스캔 재시도'가 있음)
+        }
+
+        private String[] stablePage(int target, String want) {
             String[] ct0 = centeredPageTexts();
             if (target > 1) {
                 // 페이지가 완전히 자리 잡은 뒤에 읽고 누른다 (넘기자마자 누르면 먹지 않는 것으로 보임)
@@ -1546,25 +1910,30 @@ public class MacroService extends AccessibilityService {
                 // 진짜 글자로 바뀔 때까지 잠깐만 기다린다.
                 long tw = System.currentTimeMillis();
                 long lim = 2500;
-                while (!stopRequested && System.currentTimeMillis() - tw < lim
+                while (!stopRequested
+                        && System.currentTimeMillis() - tw < lim
                         && (!ct0[0].trim().equals(want) || isScanMirror(ct0[1]))) {
                     sleep(150);
                     ct0 = centeredPageTexts();
                 }
             }
-            final String[] ct = ct0;
+            return ct0;
+        }
+
+        private void process(int target, String pidW, boolean isStop, boolean readOnly) {
+            final String want = centeredTitle();
+            String[] ct = stablePage(target, want);
             final String cst = norm(ct[1]);
             final String clabel = ct[0].trim().isEmpty() ? target + "번" : ct[0].trim();
             final int bit = target == 1 ? Config.ST_SPINE : target == 2 ? Config.ST_ABD : 0;
-            final boolean isStop = stopSet != null && stopSet.contains(target);
-            // 척추(1번): 대기가 아닌 모든 글자(스캔 대기·척추 스캔중·마사지 중·N분남음) = 작동 중
-            // 그 밖의 페이지: '마사지 대기' = 멈춤, '마사지 중'·'N분남음 / N분' 같은 글자 = 작동 중,
-            //                 앞 페이지가 비친 글자나 빈 글자 = 알 수 없음 (알 수 없으면 누르지도, 멈추지도 않는다)
             boolean abdomen = norm(want).contains("음파");
-            if (want.isEmpty() || !ct[0].trim().equals(want) || cst.isEmpty()
-                    || (target == 1 && abdomen) || (target == 2 && (!abdomen || isScanMirror(ct[1])))) {
+            if (want.isEmpty()
+                    || !ct[0].trim().equals(want)
+                    || cst.isEmpty()
+                    || (target == 1 && abdomen)
+                    || (target == 2 && (!abdomen || isScanMirror(ct[1])))) {
                 failed.add(target + "번 페이지 이름 또는 상태 확인 실패");
-                continue;
+                return;
             }
             final boolean runningNow = !cst.equals("마사지대기");
             log(target + "번 페이지 " + want + " 상태 " + cst);
@@ -1573,113 +1942,149 @@ public class MacroService extends AccessibilityService {
                 readMask |= bit;
                 if (runningNow) readBits |= bit;
                 seen.add(clabel + (runningNow ? " 작동 중(" + ct[1].trim() + ")" : " 멈춤"));
-                continue;
+                return;
             }
-            if (target == 1 && runningNow && !isStop) {
-                already.add(clabel + "(" + ct[1].trim() + ")");
-                setB |= bit;
+
+            if (runningNow != isStop) {
                 visited.add(want);
-                continue;
+                if (runningNow) {
+                    already.add(clabel + "(" + ct[1].trim() + ")");
+                    setB |= bit;
+                } else {
+                    idle.add(clabel);
+                    clrB |= bit;
+                }
+                return;
             }
-            if (isStop && !runningNow) {
-                idle.add(clabel);
-                clrB |= bit;
-                visited.add(want);
-                continue;
-            }
-            if (!isStop && target > 1 && runningNow) {
-                already.add(clabel + "(" + ct[1].trim() + ")");
-                setB |= bit;
-                visited.add(want);
-                continue;
-            }
-            AccessibilityNodeInfo play = waitFor(() -> {
-                AccessibilityNodeInfo p = findCenteredById(pidW);
-                if (p == null) return null;
-                String t = pageTexts(p)[0].trim();
-                // 2번째 이후 페이지는 ▶가 '지금 가운데 이름'의 페이지 안에 있을 때만 (이름이 비어 있어도 안 누름)
-                return t.equals(want) ? p : null;
-            }, pick(3000, 2500, 2000));
+            operate(target, pidW, want, bit, isStop);
+        }
+
+        private void operate(int target, String pidW, String want, int bit, boolean isStop) {
+            AccessibilityNodeInfo play =
+                    waitFor(
+                            () -> {
+                                AccessibilityNodeInfo p = findCenteredById(pidW);
+                                if (p == null) return null;
+                                String t = pageTexts(p)[0].trim();
+                                // 2번째 이후 페이지는 ▶가 '지금 가운데 이름'의 페이지 안에 있을 때만 (이름이 비어 있어도 안 누름)
+                                return t.equals(want) ? p : null;
+                            },
+                            pick(3000, 2500, 2000));
             if (play == null) {
                 issues++;
                 log(target + "번 페이지('" + want + "') ▶ 못 찾음");
                 snapshot(target + "번 페이지 ▶ 못 찾음");
                 failed.add(target + "번 페이지 ▶ 못 찾음");
-                continue;
+                return;
             }
             visited.add(want);
             String[] ts = pageTexts(play);
             String label = ts[0].isEmpty() ? target + "번" : ts[0];
             String st = norm(ts[1]);
-            if (stopRequested || !play.isEnabled() || !play.isVisibleToUser() || st.isEmpty()
-                    || !ts[0].trim().equals(want) || !centeredTitle().equals(want)) {
+            if (stopRequested
+                    || !play.isEnabled()
+                    || !play.isVisibleToUser()
+                    || st.isEmpty()
+                    || !ts[0].trim().equals(want)
+                    || !centeredTitle().equals(want)) {
                 failed.add(label + " 조작 직전 상태 확인 실패");
-                continue;
-            }
-            if (target > 1) {
-                // 누르기 직전에 한 번 더: 이 ▶가 이 페이지 것이고 상태가 읽은 그대로인지
-                boolean titleOk = ts[0].trim().equals(want) && centeredTitle().equals(want);
-                boolean mirror = isScanMirror(ts[1]);
-                boolean idleNow = st.equals("마사지대기");
-                if (!titleOk || mirror || (isStop ? idleNow : !idleNow)) {
-                    if (titleOk && !mirror && isStop && idleNow) {
-                        idle.add(label);
-                        clrB |= bit;
-                    } else if (titleOk && !mirror && !isStop && !idleNow) {
-                        already.add(label + "(" + ts[1].trim() + ")");
-                        setB |= bit;
-                    } else {
-                        issues++;
-                        log("⚠ " + target + "번 페이지 ▶ 누르기 직전 확인 실패 (이름 '" + ts[0] + "', 상태 '" + ts[1] + "')");
-                        snapshot(target + "번 페이지 ▶ 확인 실패");
-                        failed.add(label + " 확인 실패 — 누르지 않음");
-                    }
-                    continue;
-                }
-            }
-            if (isStop) {
-                if (!pressPlay(play)) {
-                    failed.add(label + " 멈추기 누르기 실패");
-                    continue;
-                }
-                pressedStop = true;
-                sleep(pick(900, 600, 400));
-                confirmDialogIfAny();
-                if (waitFor(() -> {
-                    String[] now = centeredPageTexts();
-                    return want.equals(now[0].trim()) && norm(now[1]).equals("마사지대기") ? targetRoot() : null;
-                }, 4000) == null) {
-                    failed.add(label + " 멈춤 확인 실패");
-                    continue;
-                }
-                stopped.add(label);
-                clrB |= bit;
-                continue;
-            }
-            if (target == 1 && !st.isEmpty() && !st.equals("마사지대기")) {
-                already.add(label);
-                setB |= bit;
-                continue;
-            }
-            if (!pressPlay(play)) {
-                failed.add(label + " ▶ 누르기 실패");
-                continue;
+                return;
             }
 
-            AccessibilityNodeInfo changed = waitFor(() -> {
-                String[] now = centeredPageTexts();
-                String state = norm(now[1]);
-                return want.equals(now[0].trim()) && !state.isEmpty() && !state.equals("마사지대기")
-                        && (target == 1 || !isScanMirror(state)) ? targetRoot() : null;
-            }, 4000);
-            if (changed == null) { unsure.add(label); break; }
-            else {
+            if (target > 1 && !readyToToggle(target, ts, want, label, bit, isStop)) return;
+            if (isStop) stopPage(play, want, label, bit);
+            else if (target == 1 && !st.equals("마사지대기")) {
+                already.add(label);
+                setB |= bit;
+            } else startPage(play, want, label, bit, target);
+        }
+
+        private boolean readyToToggle(
+                int target, String[] ts, String want, String label, int bit, boolean isStop) {
+            String st = norm(ts[1]);
+            // 누르기 직전에 한 번 더: 이 ▶가 이 페이지 것이고 상태가 읽은 그대로인지
+            boolean titleOk = ts[0].trim().equals(want) && centeredTitle().equals(want);
+            boolean mirror = isScanMirror(ts[1]);
+            boolean idleNow = st.equals("마사지대기");
+            if (!titleOk || mirror || (isStop ? idleNow : !idleNow)) {
+                if (titleOk && !mirror && isStop && idleNow) {
+                    idle.add(label);
+                    clrB |= bit;
+                } else if (titleOk && !mirror && !isStop && !idleNow) {
+                    already.add(label + "(" + ts[1].trim() + ")");
+                    setB |= bit;
+                } else {
+                    issues++;
+                    log(
+                            "⚠ "
+                                    + target
+                                    + "번 페이지 ▶ 누르기 직전 확인 실패 (이름 '"
+                                    + ts[0]
+                                    + "', 상태 '"
+                                    + ts[1]
+                                    + "')");
+                    snapshot(target + "번 페이지 ▶ 확인 실패");
+                    failed.add(label + " 확인 실패 — 누르지 않음");
+                }
+                return false;
+            }
+            return true;
+        }
+
+        private void stopPage(AccessibilityNodeInfo play, String want, String label, int bit) {
+            if (!pressPlay(play)) {
+                failed.add(label + " 멈추기 누르기 실패");
+                return;
+            }
+            pressedStop = true;
+            sleep(pick(900, 600, 400));
+            confirmDialogIfAny();
+            if (waitFor(
+                            () -> {
+                                String[] now = centeredPageTexts();
+                                return want.equals(now[0].trim()) && norm(now[1]).equals("마사지대기")
+                                        ? targetRoot()
+                                        : null;
+                            },
+                            4000)
+                    == null) {
+                failed.add(label + " 멈춤 확인 실패");
+                return;
+            }
+            stopped.add(label);
+            clrB |= bit;
+        }
+
+        private void startPage(
+                AccessibilityNodeInfo play, String want, String label, int bit, int target) {
+            if (!pressPlay(play)) {
+                failed.add(label + " ▶ 누르기 실패");
+                return;
+            }
+
+            AccessibilityNodeInfo changed =
+                    waitFor(
+                            () -> {
+                                String[] now = centeredPageTexts();
+                                String state = norm(now[1]);
+                                return want.equals(now[0].trim())
+                                                && !state.isEmpty()
+                                                && !state.equals("마사지대기")
+                                                && (target == 1 || !isScanMirror(state))
+                                        ? targetRoot()
+                                        : null;
+                            },
+                            4000);
+            if (changed == null) {
+                unsure.add(label);
+                return;
+            } else {
                 started.add(label);
                 setB |= bit;
             }
         }
-        if (stopRequested) return Result.fail("중지됨").noRetry();
-        if (readOnly) {
+
+        private Result readResult() {
             Result r;
             String m = seen.isEmpty() ? "" : String.join(" / ", seen);
             if (!failed.isEmpty()) m += (m.isEmpty() ? "" : " / ") + String.join(", ", failed);
@@ -1692,35 +2097,58 @@ public class MacroService extends AccessibilityService {
             return r;
         }
 
-        StringBuilder msg = new StringBuilder();
-        if (!started.isEmpty()) msg.append(String.join(" + ", started)).append(" 작동 시작");
-        if (!stopped.isEmpty()) msg.append(msg.length() > 0 ? " / " : "").append(String.join(" + ", stopped)).append(" 멈춤");
-        if (!already.isEmpty()) msg.append(msg.length() > 0 ? " / " : "").append(String.join(" + ", already)).append(" 이미 작동 중");
-        if (!idle.isEmpty()) msg.append(msg.length() > 0 ? " / " : "").append(String.join(" + ", idle)).append(" 이미 멈춰 있음");
-        if (!unsure.isEmpty()) msg.append(msg.length() > 0 ? " / " : "").append(String.join(" + ", unsure)).append(" 누름(확인 안 됨)");
-        if (setB != 0) setB |= Config.ST_POWER;
-        Result res;
-        if (!failed.isEmpty()) {
-            msg.append(msg.length() > 0 ? " / " : "").append(String.join(", ", failed));
-            Result f = Result.fail(msg.toString());
-            res = (started.isEmpty() && unsure.isEmpty() && stopped.isEmpty() && !pressedStop) ? f : f.noRetry();
-            res.unverified = !unsure.isEmpty();
-        } else if (!unsure.isEmpty()) {
-            res = Result.fail(msg.toString());
-            res.noRetry();
-            res.unverified = true;
-        } else if (started.isEmpty() && unsure.isEmpty() && stopped.isEmpty()) {
-            res = Result.skip(msg.toString());
-        } else {
-            res = Result.ok(msg.toString());
+        private Result actionResult() {
+            StringBuilder msg = new StringBuilder();
+            if (!started.isEmpty()) msg.append(String.join(" + ", started)).append(" 작동 시작");
+            if (!stopped.isEmpty())
+                msg.append(msg.length() > 0 ? " / " : "")
+                        .append(String.join(" + ", stopped))
+                        .append(" 멈춤");
+            if (!already.isEmpty())
+                msg.append(msg.length() > 0 ? " / " : "")
+                        .append(String.join(" + ", already))
+                        .append(" 이미 작동 중");
+            if (!idle.isEmpty())
+                msg.append(msg.length() > 0 ? " / " : "")
+                        .append(String.join(" + ", idle))
+                        .append(" 이미 멈춰 있음");
+            if (!unsure.isEmpty())
+                msg.append(msg.length() > 0 ? " / " : "")
+                        .append(String.join(" + ", unsure))
+                        .append(" 누름(확인 안 됨)");
+            return finishAction(msg);
         }
-        res.setBits = setB;
-        res.clearBits = clrB;
-        return res;
+
+        private Result finishAction(StringBuilder msg) {
+            if (setB != 0) setB |= Config.ST_POWER;
+            Result res;
+            if (!failed.isEmpty()) {
+                msg.append(msg.length() > 0 ? " / " : "").append(String.join(", ", failed));
+                Result f = Result.fail(msg.toString());
+                res =
+                        (started.isEmpty() && unsure.isEmpty() && stopped.isEmpty() && !pressedStop)
+                                ? f
+                                : f.noRetry();
+                res.unverified = !unsure.isEmpty();
+            } else if (!unsure.isEmpty()) {
+                res = Result.fail(msg.toString());
+                res.noRetry();
+                res.unverified = true;
+            } else if (started.isEmpty() && unsure.isEmpty() && stopped.isEmpty()) {
+                res = Result.skip(msg.toString());
+            } else {
+                res = Result.ok(msg.toString());
+            }
+            res.setBits = setB;
+            res.clearBits = clrB;
+            return res;
+        }
     }
 
     private boolean pressPlay(AccessibilityNodeInfo play) {
-        return !stopRequested && targetRoot() != null && play.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+        return !stopRequested
+                && targetRoot() != null
+                && play.performAction(AccessibilityNodeInfo.ACTION_CLICK);
     }
 
     /** 복부(2번 페이지)만 멈춘다. 이미 멈춰 있으면 누르지 않는다. */
@@ -1743,7 +2171,10 @@ public class MacroService extends AccessibilityService {
     }
 
     /** 점검 결과를 일괄조작이 알던 상태와 비교해 문장으로 만들고, 다른 기기를 표시한다. */
-    private String finishCheck(Config c, java.util.Map<Integer, Integer> before, java.util.Map<Integer, Integer> actual) {
+    private String finishCheck(
+            Config c,
+            java.util.Map<Integer, Integer> before,
+            java.util.Map<Integer, Integer> actual) {
         List<Integer> diffs = new ArrayList<>();
         List<String> unread = new ArrayList<>();
         StringBuilder sb = new StringBuilder();
@@ -1757,7 +2188,13 @@ public class MacroService extends AccessibilityService {
             int e = e0 == null ? 0 : e0;
             if (e != a) {
                 diffs.add(i);
-                sb.append(String.format(java.util.Locale.US, "%02d번  일괄조작: %s  →  세라젬 앱: %s\n", i, describeStatus(e), describeStatus(a)));
+                sb.append(
+                        String.format(
+                                java.util.Locale.US,
+                                "%02d번  일괄조작: %s  →  세라젬 앱: %s\n",
+                                i,
+                                describeStatus(e),
+                                describeStatus(a)));
             }
         }
         Config.setDiffDevs(this, diffs);
@@ -1766,7 +2203,8 @@ public class MacroService extends AccessibilityService {
         int fixable = 0;
         for (int d : diffs) {
             int a = actual.get(d);
-            if (c.selSpine.contains(d) != ((a & Config.ST_SPINE) != 0) || c.selAbd.contains(d) != ((a & Config.ST_ABD) != 0)) fixable++;
+            if (c.selSpine.contains(d) != ((a & Config.ST_SPINE) != 0)
+                    || c.selAbd.contains(d) != ((a & Config.ST_ABD) != 0)) fixable++;
         }
         StringBuilder out = new StringBuilder();
         if (diffs.isEmpty() && !unread.isEmpty()) out.append("점검 미완료 — 읽지 못한 기기는 비교하지 않았습니다.");
@@ -1774,13 +2212,18 @@ public class MacroService extends AccessibilityService {
         else out.append("점검 결과: ").append(diffs.size()).append("대가 달라요.\n").append(sb);
         if (!unread.isEmpty()) out.append("\n읽지 못한 기기: ").append(String.join(", ", unread));
         String text = out.toString().trim();
-        MainActivity.pendingCheck = new String[]{!unread.isEmpty() ? "점검 미완료" : diffs.isEmpty() ? "동일해요" : "다른 부분이 있어요", text,
-                fixable > 0 && unread.isEmpty() ? "fix" : ""};
+        MainActivity.pendingCheck =
+                new String[] {
+                    !unread.isEmpty() ? "점검 미완료" : diffs.isEmpty() ? "동일해요" : "다른 부분이 있어요",
+                    text,
+                    fixable > 0 && unread.isEmpty() ? "fix" : ""
+                };
         return text + "\n";
     }
 
     private static String describeStatus(int st) {
-        if ((st & Config.ST_POWER) == 0 && (st & (Config.ST_SPINE | Config.ST_ABD)) == 0) return "꺼짐";
+        if ((st & Config.ST_POWER) == 0 && (st & (Config.ST_SPINE | Config.ST_ABD)) == 0)
+            return "꺼짐";
         StringBuilder b = new StringBuilder();
         if ((st & Config.ST_SPINE) != 0) b.append("척추 작동");
         if ((st & Config.ST_ABD) != 0) b.append(b.length() > 0 ? " + " : "").append("복부 작동");
@@ -1793,7 +2236,7 @@ public class MacroService extends AccessibilityService {
     /** '네트워크 알림 — 네트워크 상태를 확인해주세요' 창이 떠 있으면 확인을 눌러 닫는다. 닫았으면 true. */
     private boolean dismissNetworkAlert() {
         long now = System.currentTimeMillis();
-        if (now - lastNetAlert < 700) return false;          // 너무 자주 검사하지 않음
+        if (now - lastNetAlert < 700) return false; // 너무 자주 검사하지 않음
         AccessibilityNodeInfo msg = textContaining("네트워크 상태를 확인");
         if (msg == null) return false;
         lastNetAlert = now;
@@ -1802,7 +2245,7 @@ public class MacroService extends AccessibilityService {
         log("⚠ 네트워크 알림 창 (" + netAlerts + "번째) — 확인 누름");
         if (okBtn != null) clickNode(okBtn);
         else if (!stopRequested && targetRoot() != null) performGlobalAction(GLOBAL_ACTION_BACK);
-        sleep(pick(1500, 1200, 1000));   // 세라젬 앱이 다시 연결할 시간
+        sleep(pick(1500, 1200, 1000)); // 세라젬 앱이 다시 연결할 시간
         return true;
     }
 
@@ -1828,9 +2271,16 @@ public class MacroService extends AccessibilityService {
         AccessibilityNodeInfo btn = visibleText("연결하기");
         if (btn != null) {
             clickNode(btn);
-            AccessibilityNodeInfo back = waitFor(() -> textContaining("연결이 해제") == null
-                    && (findById(ID_POWER_OFF) != null || findById(Config.DEFAULT_POWER_ID) != null)
-                    ? targetRoot() : null, 8000);
+            AccessibilityNodeInfo back =
+                    waitFor(
+                            () ->
+                                    textContaining("연결이 해제") == null
+                                                    && (findById(ID_POWER_OFF) != null
+                                                            || findById(Config.DEFAULT_POWER_ID)
+                                                                    != null)
+                                            ? targetRoot()
+                                            : null,
+                            8000);
             if (back != null) {
                 log("다시 연결됨");
                 return null;
@@ -1845,10 +2295,12 @@ public class MacroService extends AccessibilityService {
         for (int i = 0; i < 5 && !stopRequested; i++) {
             final String before = centeredTitle();
             if (!scrollModePager(false)) break;
-            waitFor(() -> {
-                String t = centeredTitle();
-                return (!t.isEmpty() && !t.equals(before)) ? targetRoot() : null;
-            }, pick(1200, 900, 700));
+            waitFor(
+                    () -> {
+                        String t = centeredTitle();
+                        return (!t.isEmpty() && !t.equals(before)) ? targetRoot() : null;
+                    },
+                    pick(1200, 900, 700));
         }
         waitFor(() -> centeredTitle().isEmpty() ? null : targetRoot(), 2000);
     }
@@ -1862,20 +2314,22 @@ public class MacroService extends AccessibilityService {
     /** 화면 가운데 페이지의 [모드 이름, 상태 글자] — ▶ 버튼 없이 제목과 같은 칸의 상태 글자를 읽는다. */
     private String[] centeredPageTexts() {
         AccessibilityNodeInfo t = findCenteredById(ID_MODE_TITLE);
-        if (t == null) return new String[]{"", ""};
+        if (t == null) return new String[] {"", ""};
         String title = t.getText() == null ? "" : t.getText().toString();
         String status = "";
         AccessibilityNodeInfo page = t.getParent();
         if (page != null) {
             for (int i = 0; i < page.getChildCount(); i++) {
                 AccessibilityNodeInfo ch = page.getChild(i);
-                if (ch != null && ID_MODE_STATUS.equals(ch.getViewIdResourceName()) && ch.getText() != null) {
+                if (ch != null
+                        && ID_MODE_STATUS.equals(ch.getViewIdResourceName())
+                        && ch.getText() != null) {
                     status = ch.getText().toString();
                     break;
                 }
             }
         }
-        return new String[]{title, status};
+        return new String[] {title, status};
     }
 
     /** 2번째 이후 페이지의 상태 글자가 비었거나 앞 페이지(척추)의 스캔 글자가 비쳐 보이는 것이면 true. */
@@ -1897,15 +2351,18 @@ public class MacroService extends AccessibilityService {
                 else if (ID_MODE_STATUS.equals(id)) status = ch.getText().toString();
             }
         }
-        return new String[]{title, status};
+        return new String[] {title, status};
     }
 
     /** 그 모드가 이미 돌아가는 중인지: 상태 글자가 있고 '마사지 대기'가 아니면 작동 중. */
     /** "척추 스캔중" 같은 진행 화면이 앞에 있으면 모드 넘기기 화면으로 되돌린다. */
     private AccessibilityNodeInfo targetRoot() {
         AccessibilityNodeInfo root = getRootInActiveWindow();
-        return root != null && root.getPackageName() != null
-                && Config.TARGET_PKG.contentEquals(root.getPackageName()) ? root : null;
+        return root != null
+                        && root.getPackageName() != null
+                        && Config.TARGET_PKG.contentEquals(root.getPackageName())
+                ? root
+                : null;
     }
 
     private void showModePages() {
@@ -1915,10 +2372,12 @@ public class MacroService extends AccessibilityService {
         AccessibilityNodeInfo pages = findById(ID_DETAIL_PAGES);
         if (pages == null) return;
         pages.performAction(AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD);
-        waitFor(() -> {
-            AccessibilityNodeInfo p = findById(ID_PROGRESS);
-            return (p == null || !p.isVisibleToUser()) ? targetRoot() : null;
-        }, 2500);
+        waitFor(
+                () -> {
+                    AccessibilityNodeInfo p = findById(ID_PROGRESS);
+                    return (p == null || !p.isVisibleToUser()) ? targetRoot() : null;
+                },
+                2500);
         sleep(pick(800, 500, 300));
     }
 
@@ -1934,8 +2393,9 @@ public class MacroService extends AccessibilityService {
      */
     private AccessibilityNodeInfo recoverNetDown(Config c, String name) {
         issues++;
-        log("⚠ 목록에 '네트워크 연결안됨' — 세라젬 앱을 한 번 다시 엶 ("
-                + (netRetryPass ? "안 되면 이 기기는 건너뜀)" : "안 되면 정상 기기를 먼저 하고 마지막에 다시 확인)"));
+        log(
+                "⚠ 목록에 '네트워크 연결안됨' — 세라젬 앱을 한 번 다시 엶 ("
+                        + (netRetryPass ? "안 되면 이 기기는 건너뜀)" : "안 되면 정상 기기를 먼저 하고 마지막에 다시 확인)"));
         relaunchReason = name + " 네트워크 연결안됨";
         if (!stopRequested && launchTarget()) {
             AccessibilityNodeInfo fresh = findCard(c, name, true);
@@ -1987,10 +2447,13 @@ public class MacroService extends AccessibilityService {
     /** 목록이 뜰 때까지 기다린 뒤, 필요하면 스크롤하면서 기기 카드를 찾는다. */
     private AccessibilityNodeInfo findCard(Config c, String name, boolean fresh) {
         final String head = c.prefix.trim();
-        AccessibilityNodeInfo any = waitFor(() -> {
-            if (fresh) dismissPopups();
-            return findTextStartingWith(head);
-        }, fresh ? 25000 : 4000);
+        AccessibilityNodeInfo any =
+                waitFor(
+                        () -> {
+                            if (fresh) dismissPopups();
+                            return findTextStartingWith(head);
+                        },
+                        fresh ? 25000 : 4000);
         if (any == null) return null;
         sleep(fresh ? 1500 : pick(600, 300, 100)); // 기기 상태 글자가 새로 고쳐질 시간
 
@@ -2017,14 +2480,17 @@ public class MacroService extends AccessibilityService {
             if (dismissNetworkAlert() && isListScreen(c)) return true;
             AccessibilityNodeInfo root = targetRoot();
             // 세라젬 앱 밖(홈 화면 등)이면 더 누르지 않는다 — 다음 기기에서 앱을 새로 연다
-            if (root == null || root.getPackageName() == null
+            if (root == null
+                    || root.getPackageName() == null
                     || !Config.TARGET_PKG.contentEquals(root.getPackageName())) {
                 log("세라젬 앱 밖으로 나가 있음 — 뒤로가기 중단");
                 return false;
             }
             // 앱 안의 ← 버튼을 먼저 쓰고, 없으면 시스템 뒤로가기
             AccessibilityNodeInfo backBtn = findById(ID_DETAIL_BACK);
-            if (backBtn != null && backBtn.isVisibleToUser() && backBtn.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
+            if (backBtn != null
+                    && backBtn.isVisibleToUser()
+                    && backBtn.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
                 // ok
             } else {
                 if (!stopRequested && targetRoot() != null) performGlobalAction(GLOBAL_ACTION_BACK);
@@ -2064,7 +2530,8 @@ public class MacroService extends AccessibilityService {
         List<AccessibilityNodeInfo> cands = new ArrayList<>();
         AccessibilityNodeInfo root = targetRoot();
         if (root != null) {
-            List<AccessibilityNodeInfo> byId = root.findAccessibilityNodeInfosByViewId(ID_MODE_TITLE);
+            List<AccessibilityNodeInfo> byId =
+                    root.findAccessibilityNodeInfosByViewId(ID_MODE_TITLE);
             if (byId != null) cands.addAll(byId);
         }
         cands.addAll(findAllExactText(mode));
@@ -2090,8 +2557,10 @@ public class MacroService extends AccessibilityService {
     private boolean scrollModePager(boolean toNext) {
         AccessibilityNodeInfo pager = findById(ID_MODE_PAGES);
         if (pager == null || !pager.isScrollable()) return false;
-        return pager.performAction(toNext ? AccessibilityNodeInfo.ACTION_SCROLL_FORWARD
-                : AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD);
+        return pager.performAction(
+                toNext
+                        ? AccessibilityNodeInfo.ACTION_SCROLL_FORWARD
+                        : AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD);
     }
 
     /** 같은 ID가 여러 장(모드 페이지마다)에 있을 때 화면 가운데에 있는 것. */
@@ -2175,6 +2644,7 @@ public class MacroService extends AccessibilityService {
     private AccessibilityNodeInfo findOffButton() {
         return findById(ID_POWER_OFF);
     }
+
     // ---------------------------------------------------------------- 문제 리포트
 
     private void log(String msg) {
@@ -2227,14 +2697,27 @@ public class MacroService extends AccessibilityService {
         } catch (Exception ignored) {
         }
         StringBuilder b = new StringBuilder();
-        b.append("[").append(when).append("] 전체 ").append(modeLabel(mode)).append(" · ").append(secs)
-                .append("초 · v").append(ver).append('\n');
+        b.append("[")
+                .append(when)
+                .append("] 전체 ")
+                .append(modeLabel(mode))
+                .append(" · ")
+                .append(secs)
+                .append("초 · v")
+                .append(ver)
+                .append('\n');
         for (String line : resultLines.split("\n")) {
             if (line.startsWith("❌ ")) b.append(line).append('\n');
-            else if (line.contains("확인 안 됨")) b.append("❔ ").append(line.substring(line.indexOf(' ') + 1)).append('\n');
+            else if (line.contains("확인 안 됨"))
+                b.append("❔ ").append(line.substring(line.indexOf(' ') + 1)).append('\n');
             else if (line.startsWith("⏹")) b.append(line).append('\n');
         }
         if (netAlerts > 0) b.append("네트워크 알림 ").append(netAlerts).append("번\n");
+        appendHistoryDetails(b);
+        FailHistory.append(this, b.toString().trim());
+    }
+
+    private void appendHistoryDetails(StringBuilder b) {
         String d;
         synchronized (diag) {
             d = diag.toString();
@@ -2242,22 +2725,30 @@ public class MacroService extends AccessibilityService {
         StringBuilder key = new StringBuilder();
         String device = "";
         for (String line : d.split("\n")) {
-            if (line.startsWith("    ")) continue;                 // 화면 기록은 뺀다
+            if (line.startsWith("    ")) continue; // 화면 기록은 뺀다
             int sp = line.indexOf("  ");
             String body = sp > 0 ? line.substring(sp + 2) : line;
             if (body.startsWith("── ")) {
                 device = body.substring(3);
                 continue;
             }
-            if (body.contains("❌") || body.contains("⚠") || body.contains("확인 안 됨") || body.contains("다시 누름")
-                    || body.contains("한 번 더") || body.contains("연결") || body.contains("못 ")
+            if (body.contains("❌")
+                    || body.contains("⚠")
+                    || body.contains("확인 안 됨")
+                    || body.contains("다시 누름")
+                    || body.contains("한 번 더")
+                    || body.contains("연결")
+                    || body.contains("못 ")
                     || (body.startsWith("세라젬 앱 새로 열기") && !body.contains("처음 시작"))) {
-                key.append("  · ").append(line.substring(0, Math.max(0, sp))).append(' ')
-                        .append(device.isEmpty() ? "" : device + ": ").append(body).append('\n');
+                key.append("  · ")
+                        .append(line.substring(0, Math.max(0, sp)))
+                        .append(' ')
+                        .append(device.isEmpty() ? "" : device + ": ")
+                        .append(body)
+                        .append('\n');
             }
         }
         if (key.length() > 0) b.append("상세:\n").append(key);
-        FailHistory.append(this, b.toString().trim());
     }
 
     private String saveIssueReport(String summary) {
@@ -2280,11 +2771,23 @@ public class MacroService extends AccessibilityService {
         } catch (Exception ignored) {
         }
         StringBuilder r = new StringBuilder();
-        r.append(issues > 0 ? "# 세라젬 일괄조작 문제 리포트 " : "# 세라젬 일괄조작 진행 기록 ").append(ts).append('\n')
-                .append("일괄조작 앱 v").append(ver).append(" · 세라젬 IoT v").append(ceragemVer)
-                .append(" · ").append(Build.MANUFACTURER).append(' ').append(Build.MODEL)
-                .append(" · Android ").append(Build.VERSION.RELEASE).append("\n\n")
-                .append("## 결과\n").append(summary).append("\n## 진행 기록\n");
+        r.append(issues > 0 ? "# 세라젬 일괄조작 문제 리포트 " : "# 세라젬 일괄조작 진행 기록 ")
+                .append(ts)
+                .append('\n')
+                .append("일괄조작 앱 v")
+                .append(ver)
+                .append(" · 세라젬 IoT v")
+                .append(ceragemVer)
+                .append(" · ")
+                .append(Build.MANUFACTURER)
+                .append(' ')
+                .append(Build.MODEL)
+                .append(" · Android ")
+                .append(Build.VERSION.RELEASE)
+                .append("\n\n")
+                .append("## 결과\n")
+                .append(summary)
+                .append("\n## 진행 기록\n");
         synchronized (diag) {
             r.append(diag);
         }
@@ -2326,8 +2829,10 @@ public class MacroService extends AccessibilityService {
         int dot = c.lastIndexOf('.');
         sb.append(dot >= 0 ? c.substring(dot + 1) : c);
         if (n.getViewIdResourceName() != null) sb.append(" id=").append(n.getViewIdResourceName());
-        if (n.getText() != null) sb.append(" text=\"").append(clean(n.getText().toString())).append('"');
-        if (n.getContentDescription() != null) sb.append(" desc=\"").append(clean(n.getContentDescription().toString())).append('"');
+        if (n.getText() != null)
+            sb.append(" text=\"").append(clean(n.getText().toString())).append('"');
+        if (n.getContentDescription() != null)
+            sb.append(" desc=\"").append(clean(n.getContentDescription().toString())).append('"');
         StringBuilder flags = new StringBuilder();
         if (n.isClickable()) flags.append('C');
         if (n.isScrollable()) flags.append('S');
@@ -2404,7 +2909,8 @@ public class MacroService extends AccessibilityService {
         if (found == null) return out;
         String want = norm(text);
         for (AccessibilityNodeInfo n : found) {
-            if (norm(n.getText()).equals(want) || norm(n.getContentDescription()).equals(want)) out.add(n);
+            if (norm(n.getText()).equals(want) || norm(n.getContentDescription()).equals(want))
+                out.add(n);
         }
         return out;
     }
@@ -2480,7 +2986,8 @@ public class MacroService extends AccessibilityService {
     }
 
     private boolean clickNode(AccessibilityNodeInfo n) {
-        if (stopRequested || n == null || !n.isVisibleToUser() || targetRoot() == null) return false;
+        if (stopRequested || n == null || !n.isVisibleToUser() || targetRoot() == null)
+            return false;
         AccessibilityNodeInfo cur = n;
         for (int i = 0; i < 6 && cur != null; i++) {
             if (cur.isClickable()) {
@@ -2548,18 +3055,22 @@ public class MacroService extends AccessibilityService {
         GestureDescription g = new GestureDescription.Builder().addStroke(stroke).build();
         final CountDownLatch latch = new CountDownLatch(1);
         final boolean[] ok = {false};
-        boolean dispatched = dispatchGesture(g, new GestureResultCallback() {
-            @Override
-            public void onCompleted(GestureDescription gestureDescription) {
-                ok[0] = true;
-                latch.countDown();
-            }
+        boolean dispatched =
+                dispatchGesture(
+                        g,
+                        new GestureResultCallback() {
+                            @Override
+                            public void onCompleted(GestureDescription gestureDescription) {
+                                ok[0] = true;
+                                latch.countDown();
+                            }
 
-            @Override
-            public void onCancelled(GestureDescription gestureDescription) {
-                latch.countDown();
-            }
-        }, null);
+                            @Override
+                            public void onCancelled(GestureDescription gestureDescription) {
+                                latch.countDown();
+                            }
+                        },
+                        null);
         if (!dispatched) return false;
         try {
             latch.await(3, TimeUnit.SECONDS);
@@ -2578,18 +3089,22 @@ public class MacroService extends AccessibilityService {
     }
 
     private void toast(final String msg) {
-        main.post(() -> {
-            if (lastToast != null) lastToast.cancel();
-            lastToast = Toast.makeText(getApplicationContext(), msg, Toast.LENGTH_SHORT);
-            lastToast.show();
-        });
+        main.post(
+                () -> {
+                    if (lastToast != null) lastToast.cancel();
+                    lastToast = Toast.makeText(getApplicationContext(), msg, Toast.LENGTH_SHORT);
+                    lastToast.show();
+                });
     }
 
     private void showInApp(String report, String dump) {
         if (report != null) MainActivity.lastReport = report;
         if (dump != null) MainActivity.lastDump = dump;
         Intent i = new Intent(this, MainActivity.class);
-        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        i.addFlags(
+                Intent.FLAG_ACTIVITY_NEW_TASK
+                        | Intent.FLAG_ACTIVITY_CLEAR_TOP
+                        | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         i.putExtra(MainActivity.EXTRA_SCROLL_BOTTOM, true);
         try {
             startActivity(i);
