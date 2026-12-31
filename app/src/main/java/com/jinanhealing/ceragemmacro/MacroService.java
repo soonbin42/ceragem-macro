@@ -350,6 +350,7 @@ public class MacroService extends AccessibilityService {
                 if (!r.deferred) r = prefixed(r, "전원 켬 → ");
             } else {
                 r = doDevice(c, mode, name, relaunch, dev);
+                if (mode == MODE_OFF && r.unverified) r = Result.fail(r.msg).noRetry();
             }
             int po = pend == null ? powerOnForRun(c, mode, r, name, dev, pendingRun, powerOnTried, ponOut) : 0;
             if (po == 3) r = ponOut[0];
@@ -378,6 +379,7 @@ public class MacroService extends AccessibilityService {
                 toast(name + " 다시 시도");
                 relaunchReason = name + " 재시도 (" + r.msg + ")";
                 r = doDevice(c, mode, name, true, dev);
+                if (mode == MODE_OFF && r.unverified) r = Result.fail(r.msg).noRetry();
                 int po2 = pend == null ? powerOnForRun(c, mode, r, name, dev, pendingRun, powerOnTried, ponOut) : 0;
                 if (po2 == 3) r = ponOut[0];
                 if (po2 == 2) {
@@ -549,7 +551,7 @@ public class MacroService extends AccessibilityService {
             r.setBits |= Config.ST_POWER;
             // 전원 버튼을 실제로 눌러 켠 기기는 아직 아무것도 안 돌고 있다 (이미 켜져 있어 건너뛴 경우는 그대로 둠)
             if (r.kind == Result.OK) r.clearBits |= Config.ST_SPINE | Config.ST_ABD;
-        } else if (mode == MODE_OFF && r.kind != Result.FAIL) {
+        } else if (mode == MODE_OFF && r.kind != Result.FAIL && !r.unverified) {
             r.clearBits |= Config.ST_ALL;
             Config.setDevSpeed(this, dev, -1);      // 전원을 끄면 속도도 처음으로
             c.devSpeed.remove(dev);
