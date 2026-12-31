@@ -5,4 +5,9 @@
     <string name="sc_on">전체 켜기</string>
     <string name="sc_run">전체 실행</string>
     <string name="sc_off">전체 끄기</string>
+    <string name="selection_counts">척추 %1$d/%2$d · 복부 %3$d/%2$d</string>
+    <string name="apply_none">수정 사항 적용\n수정한 기기 없음</string>
+    <string name="apply_count">수정 사항 적용\n%1$d대 수정됨</string>
+    <string name="mode_label">모드 변경 · %1$s</string>
+    <string name="action_label">%1$s\n%2$s</string>
 </resources>

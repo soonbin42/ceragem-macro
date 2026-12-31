@@ -18,13 +18,24 @@ jobs:
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.7'
+          gradle-version: '9.3.1'
       - run: |
           for f in Config MainActivity MacroService; do cmp "$f.java" "app/src/main/java/com/jinanhealing/ceragemmacro/$f.java"; done
           python3 tests/heat_test.py
           python3 tests/page_test.py
+          python3 tests/batch_test.py
           gradle assembleDebug testDebugUnitTest lintDebug --stacktrace
-          java -cp "app/build/intermediates/javac/debug/compileDebugJavaWithJavac/classes:app/build/intermediates/javac/debug/classes:$ANDROID_HOME/platforms/android-34/android.jar" tests/StateTest.java
-          "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify app/build/outputs/apk/debug/app-debug.apk
-          cat app/build/reports/lint-results-debug.txt
-          ! grep -q 'severity="Error"' app/build/reports/lint-results-debug.xml
+          android_jar=$(find "$ANDROID_HOME/platforms" -name android.jar | sort -V | tail -1)
+          test -f "$android_jar"
+          mkdir -p /tmp/state-test
+          javac -cp "$android_jar" -d /tmp/state-test app/src/main/java/com/jinanhealing/ceragemmacro/Config.java tests/StateTest.java
+          java -cp "/tmp/state-test:$android_jar" StateTest
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify app/build/outputs/apk/debug/app-debug.apk
+          python3 - <<'PY'
+          from xml.etree import ElementTree
+          report = ElementTree.parse("app/build/reports/lint-results-debug.xml")
+          issues = [x for x in report.findall("issue") if x.get("severity") in {"Fatal","Error","Warning"}]
+          for x in issues: print(x.get("id"),x.get("message"))
+          print("Lint findings:",len(issues))
+          if issues: raise SystemExit(1)
+          PY
