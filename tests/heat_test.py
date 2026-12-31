@@ -60,7 +60,7 @@ class AccessibilityNodeInfo {
   return true;
  }
 }
-AccessibilityNodeInfo getRootInActiveWindow(){return new AccessibilityNodeInfo("root",0);}
+AccessibilityNodeInfo targetRoot(){return new AccessibilityNodeInfo("root",0);}
 AccessibilityNodeInfo findById(String id){return sheet?new AccessibilityNodeInfo(id,0):null;}
 AccessibilityNodeInfo findCenteredOrVisible(String id){return sheet?null:new AccessibilityNodeInfo(id,0);}
 AccessibilityNodeInfo waitFor(java.util.function.Supplier<AccessibilityNodeInfo> fn,long ms){return stopRequested?null:fn.get();}
