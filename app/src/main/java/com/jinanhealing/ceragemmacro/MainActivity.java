@@ -272,7 +272,7 @@ public class MainActivity extends Activity {
 
     /** 화면이 짧은 폰(예: A25 + 화면 확대)이면 여백·높이를 줄여서 시간 카드까지 한 화면에 보이게 한다. */
     /** 화면(MainActivity) 파일의 버전. 맨 아래에 표시해서, 올린 파일이 실제로 설치됐는지 눈으로 확인한다. */
-    private static final String SCREEN_VER = "v26.1";
+    private static final String SCREEN_VER = "v26.2";
     private boolean compact = false;
 
     private void buildUi() {
@@ -280,6 +280,14 @@ public class MainActivity extends Activity {
         compact = dm.heightPixels / dm.density < 920;
 
         scroll = new ScrollView(this);
+        if (android.os.Build.VERSION.SDK_INT >= 35) {
+            scroll.setOnApplyWindowInsetsListener((v, insets) -> {
+                android.graphics.Insets bars = insets.getInsets(android.view.WindowInsets.Type.systemBars()
+                        | android.view.WindowInsets.Type.displayCutout() | android.view.WindowInsets.Type.ime());
+                v.setPadding(bars.left, bars.top, bars.right, bars.bottom);
+                return insets;
+            });
+        }
         scroll.setBackgroundColor(Color.parseColor("#FAF7F5"));
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -436,6 +444,12 @@ public class MainActivity extends Activity {
         lastLineView.setPadding(dp(6), 0, 0, 0);
         root.addView(lastLineView);
 
+        addSettingsAndReports(root);
+        setContentView(scroll);
+        rebuildBeds();
+    }
+
+    private void addSettingsAndReports(LinearLayout root) {
         // ---- 아래쪽은 그대로 (최근 결과 · 속도 · 설정 · 접근성 · 실패 기록 · 화면 분석)
 
         // 결과
@@ -550,8 +564,6 @@ public class MainActivity extends Activity {
         verView.setPadding(0, dp(16), 0, dp(8));
         root.addView(verView);
 
-        setContentView(scroll);
-        rebuildBeds();
     }
 
     // ---------------------------------------------------------------- 갱신
@@ -657,7 +669,7 @@ public class MainActivity extends Activity {
         d.setColor(dot);
         runDot.setBackground(d);
         runStateView.setText(stText);
-        countsView.setText("척추 " + cfg.selSpine.size() + "/" + cfg.count + " · 복부 " + cfg.selAbd.size() + "/" + cfg.count);
+        countsView.setText(getString(R.string.selection_counts, cfg.selSpine.size(), cfg.count, cfg.selAbd.size()));
         String rep = lastReport;
         String line = "";
         if (rep != null) {
@@ -671,7 +683,7 @@ public class MainActivity extends Activity {
     private void updateButtons() {
         if (applyButton == null) return;
         int n = cfg.modifiedCount();
-        applyButton.setText("수정 사항 적용\n" + (n == 0 ? "수정한 기기 없음" : n + "대 수정됨"));
+        applyButton.setText(n == 0 ? getString(R.string.apply_none) : getString(R.string.apply_count, n));
         // '점검'과 같은 모양(둥근 네모 + 테두리), 색은 갈색 계열
         GradientDrawable g = new GradientDrawable();
         g.setCornerRadius(dp(16));
@@ -687,7 +699,7 @@ public class MainActivity extends Activity {
         applyButton.setBackground(g);
         if (modeChangeText != null) {
             int li = cfg.speedPending ? cfg.lastSpeedIdx : -1;
-            modeChangeText.setText("모드 변경 · " + (li < 0 || li > 2 ? "안 함" : SPEED_NAMES[li]));
+            modeChangeText.setText(getString(R.string.mode_label, li < 0 || li > 2 ? "안 함" : SPEED_NAMES[li]));
             GradientDrawable mg = new GradientDrawable();
             mg.setCornerRadius(dp(16));
             mg.setColor(li < 0 || li > 2 ? Color.parseColor("#5C6670") : SPEED_COLORS[li]);
@@ -1006,7 +1018,7 @@ public class MainActivity extends Activity {
     /** 위쪽 큰 버튼(끄기·켜기·실행): 아이콘 + 글자 */
     private Button topButton(String icon, String label, int color, View.OnClickListener l) {
         Button b = new Button(this);
-        b.setText(icon + "\n" + label);
+        b.setText(getString(R.string.action_label, icon, label));
         b.setTextSize(17);
         b.setTextColor(Color.WHITE);
         b.setTypeface(Typeface.DEFAULT_BOLD);
