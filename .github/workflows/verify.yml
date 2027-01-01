@@ -26,17 +26,24 @@ jobs:
           python3 tests/batch_test.py
           python3 tests/repeat_test.py
           python3 tests/field_test.py
-          gradle assembleDebug testDebugUnitTest lintDebug --stacktrace
+          gradle assembleDebug assembleRelease testDebugUnitTest testReleaseUnitTest lintDebug lintRelease --stacktrace
           android_jar=$(find "$ANDROID_HOME/platforms" -name android.jar | sort -V | tail -1)
           test -f "$android_jar"
           mkdir -p /tmp/state-test
           javac -cp "$android_jar" -d /tmp/state-test app/src/main/java/com/jinanhealing/ceragemmacro/Config.java tests/StateTest.java
           java -cp "/tmp/state-test:$android_jar" StateTest
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify app/build/outputs/apk/debug/app-debug.apk
+          signer="$ANDROID_HOME/build-tools/36.0.0/apksigner"
+          for kind in debug release; do
+            "$signer" verify --print-certs "app/build/outputs/apk/$kind/app-$kind.apk" > "/tmp/$kind.cert"
+            grep 'certificate SHA-256 digest:' "/tmp/$kind.cert" > "/tmp/$kind.digest"
+          done
+          cmp /tmp/debug.digest /tmp/release.digest
+          echo 'Signing certificates match'
           python3 - <<'PY'
           from xml.etree import ElementTree
-          report = ElementTree.parse("app/build/reports/lint-results-debug.xml")
-          issues = [x for x in report.findall("issue") if x.get("severity") in {"Fatal","Error","Warning"}]
+          reports = [ElementTree.parse(f"app/build/reports/lint-results-{kind}.xml") for kind in ("debug", "release")]
+          issues = [x for report in reports for x in report.findall("issue") if x.get("severity") in {"Fatal","Error","Warning"}]
           for x in issues: print(x.get("id"),x.get("message"))
           print("Lint findings:",len(issues))
           if issues: raise SystemExit(1)
