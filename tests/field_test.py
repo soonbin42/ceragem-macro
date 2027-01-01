@@ -11,8 +11,11 @@ def part(a,b):
 code=r"""
 import java.util.*;
 import java.util.regex.*;
+import java.nio.charset.StandardCharsets;
 class Field {
-static class Config {}
+static final int MAX_BYTES=300000;
+""" +h[h.index('private static String limitBlock'):h.index('public static synchronized void append')]+r"""
+static class Config {int count=30;}
 String title;
 class AccessibilityNodeInfo {boolean isVisibleToUser(){return !outside;} String getText(){return title;}}
 AccessibilityNodeInfo findById(String id){return title==null?null:targetRoot();}
@@ -23,7 +26,7 @@ boolean isListScreen(Config c){return !outside;}
 AccessibilityNodeInfo targetRoot(){return new AccessibilityNodeInfo();}
 AccessibilityNodeInfo findExactText(String name){return name.equals(visibleDevices(""))?targetRoot():null;}
 AccessibilityNodeInfo containerOf(AccessibilityNodeInfo t){return t;}
-boolean scrollList(boolean forward){cursor=Math.min(10,Math.max(1,cursor+(forward?1:-1)));return true;}
+boolean scrollList(boolean forward){cursor=Math.min(30,Math.max(1,cursor+(forward?1:-1)));return true;}
 void swipeList(boolean f){}
 int pick(int a,int b,int c){return a;}
 void sleep(int ms){}
@@ -38,15 +41,19 @@ static String read(Context c){
 static int checks;
 static void check(boolean flag){if(!flag)throw new AssertionError(checks);checks++;}
 public static void main(String[] args){
- for(int i=1;i<=10;i++)for(int j=1;j<=10;j++){
+ for(int i=1;i<=30;i++)for(int j=1;j<=30;j++){
   Field f=new Field();f.cursor=i;f.speed=i%3;
   check(f.searchCards(new Config(),"V9 "+j,"V9")!=null && f.cursor==j);
  }
  Field f=new Field();f.cursor=5;
- check(f.searchCards(new Config(),"V9 11","V9")==null);
+ check(f.searchCards(new Config(),"V9 31","V9")==null);
  f.outside=true;check(f.searchCards(new Config(),"V9 1","V9")==null);
  check(isNetDown("MASTER V9 06 네트워크 연결안됨"));
  check(!isNetDown("MASTER V9 06 사용 가능"));
+ String block=limitBlock("[온열 결과]"+ "기기🔥".repeat(60000));
+ check(block.startsWith("[온열 결과]") && block.endsWith("생략)") && !block.contains("�")
+     && block.getBytes(StandardCharsets.UTF_8).length<=MAX_BYTES);
+ check(limitBlock("온열 기본").equals("온열 기본"));
  String report=withSummary(new Context());
  check(report.contains("# v1.0.54\n사용자 중지 기기 1건") && report.contains("# v1.0.56\n사용자 중지 기기 0건"));
  check(report.contains("- MASTER V9 06: 1번")&&!report.contains("- 중지됨:"));
