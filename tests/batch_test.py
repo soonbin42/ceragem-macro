@@ -1,7 +1,7 @@
 """Exercise the production run queue against controlled device responses."""
 import subprocess, tempfile, sys
 from pathlib import Path
-src=Path(sys.argv[1] if len(sys.argv)>1 else 'app/src/main/java/com/jinanhealing/ceragemmacro/MacroService.java').read_text()
+src=next(Path('.').rglob('com/jinanhealing/ceragemmacro/MacroService.java'),Path('MacroService.java')).read_text()
 def part(a,b):
     i=src.index(a)
     return src[i:src.index(b,i)]
@@ -85,7 +85,8 @@ public static void main(String[] args){
 }
 }
 """
-with tempfile.TemporaryDirectory() as d:
-    f=Path(d)/"MacroService.java"
-    f.write_text(code)
-    subprocess.run(["java",str(f)],check=True,timeout=30)
+if __name__ == "__main__":
+    with tempfile.TemporaryDirectory() as d:
+        f=Path(d)/"MacroService.java"
+        f.write_text(code)
+        subprocess.run(["java",str(f)],check=True,timeout=30)

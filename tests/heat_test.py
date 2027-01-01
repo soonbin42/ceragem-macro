@@ -25,7 +25,7 @@ int netAlerts,speed,opens,commits,presses;
 boolean stopRequested,sheet,batch;
 String fault="";
 int[] v={41,42,43,44};
-int reads;
+int reads, toggles;
 boolean fieldSample;
 // 20270101_102548: four TextViews and nested SeekBar descriptions.
 String[] display={"44 / 44 ℃","44 / 44 ℃","42 / 44 ℃","37 / 37 ℃"};
@@ -53,6 +53,7 @@ class AccessibilityNodeInfo {
   return new AccessibilityNodeInfo("row",i);
  }
  String getContentDescription(){
+  if(fault.equals("during") && id.equals("thumb") && row==0 && presses>0)return null;
   if(!id.equals("thumb")||fault.equals("missing"))return null;
   if(fault.equals("conflict")&&row==2)return "Value, 42";
   if(fieldSample && presses==0)return desc[row];
@@ -62,6 +63,8 @@ class AccessibilityNodeInfo {
   return sheet?List.of(new AccessibilityNodeInfo(key,row)):List.of();
  }
  String getText(){
+  if(fault.equals("stale") && ++reads>4 && row==0)return "44 / 44 ℃";
+  if(fault.equals("malformed"))return "44 / 42 / 44 ℃";
   if(fault.equals("loading") && reads++<4)return null;
   if(fieldSample && presses==0)return display[row];
   return fault.equals("bad")?"44 / 4.5":"30 / "+v[row]+" ℃";}
@@ -70,7 +73,7 @@ class AccessibilityNodeInfo {
    sheet=true; opens++;
    if(opens==2 && fault.equals("lost"))v[0]=32;
   }else if(id.equals(ID_TEMP_BATCH)){
-   if(!fault.equals("locked"))batch=!batch;
+   toggles++;if(!fault.equals("locked"))batch=!batch;
   }else if(id.equals(ID_SHEET_DONE)){
    commits++; sheet=fault.equals("stuck");
    if(fault.equals("net"))netAlerts++;
@@ -126,7 +129,8 @@ public static void main(String[] args){
 }
 }
 """
-with tempfile.TemporaryDirectory() as d:
-    path=Path(d)/'HeatTest.java'
-    path.write_text(java)
-    subprocess.run(['java',str(path)],check=True,timeout=30)
+if __name__ == "__main__":
+    with tempfile.TemporaryDirectory() as d:
+        path=Path(d)/'HeatTest.java'
+        path.write_text(java)
+        subprocess.run(['java',str(path)],check=True,timeout=30)
