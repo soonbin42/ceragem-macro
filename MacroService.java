@@ -1366,31 +1366,76 @@ public class MacroService extends AccessibilityService {
     private static final String ID_SHEET_DONE = "kr.co.ceragem.iot:id/do_positive";
     private static final String ID_SHEET_ITEM_TITLE = "kr.co.ceragem.iot:id/item_widget_03";
 
-    /** 모드 선택 창의 항목 제목. 예: "[표준]2.릴렉스" → 번호 "2" 또는 이름 "릴렉스"가 맞는 것. */
+    private static String modeText(CharSequence raw) {
+        if (raw == null) return "";
+        return norm(java.text.Normalizer.normalize(raw, java.text.Normalizer.Form.NFKC))
+                .replaceAll("[\\p{Z}\\p{Cf}]", "");
+    }
+
+    // 번호가 생략된 제목은 이름으로 찾는다. 명시된 번호가 다르면 선택하지 않는다.
+    private static int modeRank(CharSequence raw, String no, String name) {
+        String want = modeText(name).replaceFirst("모드$", "");
+        if (want.isEmpty()) return 0;
+        String text = modeText(raw).replaceFirst("^(?:\\[[^0-9\\]]+\\])+", "");
+        java.util.regex.Matcher number = java.util.regex.Pattern
+                .compile("^(?:\\(([0-9]+)\\)|\\[([0-9]+)\\]|([0-9]+))(?:번)?[.):·-]?")
+                .matcher(text);
+        int rank = 1;
+        if (number.find()) {
+            String id = number.group(1) != null ? number.group(1)
+                    : number.group(2) != null ? number.group(2) : number.group(3);
+            String expected = modeText(no).replaceFirst("^0+", "");
+            if (!expected.isEmpty() && !expected.equals(id.replaceFirst("^0+", ""))) return 0;
+            if (!expected.isEmpty()) rank = 2;
+            text = text.substring(number.end());
+        }
+        return text.equals(want) || text.equals(want + "모드") ? rank : 0;
+    }
+
+    private AccessibilityNodeInfo spineList() {
+        AccessibilityNodeInfo list = findById("kr.co.ceragem.iot:id/master_v_body_parts_spine_auto_modes");
+        if (list == null || !list.isVisibleToUser())
+            list = findById("kr.co.ceragem.iot:id/master_v_body_parts_spine_modes");
+        return list != null && list.isVisibleToUser() ? list : null;
+    }
+
     private AccessibilityNodeInfo findSheetItem(String no, String name) {
-        AccessibilityNodeInfo root = targetRoot();
-        if (root == null) return null;
-        List<AccessibilityNodeInfo> titles =
-                root.findAccessibilityNodeInfosByViewId(ID_SHEET_ITEM_TITLE);
-        if (titles == null) return null;
-        AccessibilityNodeInfo byName = null;
-        for (AccessibilityNodeInfo t : titles) {
-            if (!t.isVisibleToUser() || t.getText() == null) continue;
-            String raw = t.getText().toString();
-            String body =
-                    raw.contains("]") ? raw.substring(raw.indexOf(']') + 1).trim() : raw.trim();
-            String n = norm(body);
-            if (!no.isEmpty() && n.startsWith(no + ".")) {
-                if (name.isEmpty() || n.contains(norm(name))) return t; // 번호와 이름 둘 다 맞으면 바로
-                continue;
-            } else if (no.isEmpty()
-                    && !name.isEmpty()
-                    && n.contains(norm(name))
-                    && byName == null) {
-                byName = t;
+        AccessibilityNodeInfo list = spineList();
+        if (list == null) return null;
+        AccessibilityNodeInfo best = null;
+        int highest = 0;
+        for (AccessibilityNodeInfo item : allNodes(list)) {
+            if (!item.isVisibleToUser() || !item.isEnabled()) continue;
+            boolean title = ID_SHEET_ITEM_TITLE.equals(item.getViewIdResourceName());
+            CharSequence label = item.getText();
+            if (modeText(label).isEmpty()) label = item.getContentDescription();
+            int rank = modeRank(label, no, name);
+            if (rank == 0) continue;
+            rank = 2 * rank + (title ? 1 : 0);
+            if (rank > highest) {
+                highest = rank;
+                best = item;
+            } else if (rank == highest) {
+                best = null;
             }
         }
-        return byName;
+        return best;
+    }
+
+    private AccessibilityNodeInfo searchSpineItem(String no, String name) {
+        AccessibilityNodeInfo item = waitFor(() -> findSheetItem(no, name), 1800);
+        if (item != null) return item;
+        for (int action : new int[] {AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD,
+                AccessibilityNodeInfo.ACTION_SCROLL_FORWARD}) {
+            for (int i = 0; i < 8 && !stopRequested; i++) {
+                AccessibilityNodeInfo list = spineList();
+                if (list == null || !list.isScrollable() || !list.performAction(action)) break;
+                sleep(pick(600, 450, 350));
+                item = findSheetItem(no, name);
+                if (item != null) return item;
+            }
+        }
+        return waitFor(() -> findSheetItem(no, name), 1200);
     }
 
     private AccessibilityNodeInfo visibleDesc(String desc) {
@@ -1475,21 +1520,28 @@ public class MacroService extends AccessibilityService {
     }
 
     private Result pickSpineItem(String no, String shortName) {
-        AccessibilityNodeInfo item = waitFor(() -> findSheetItem(no, shortName), 3000);
+        AccessibilityNodeInfo item = searchSpineItem(no, shortName);
         if (item == null) {
             log("모드 목록에서 '" + no + "." + shortName + "' 항목을 찾지 못함");
             snapshot("모드 선택 창");
             if (!stopRequested && targetRoot() != null) performGlobalAction(GLOBAL_ACTION_BACK);
             return Result.fail("모드 목록에서 '" + shortName + "'을 찾지 못함");
         }
+        if (stopRequested || !item.refresh() || !item.equals(findSheetItem(no, shortName)))
+            return Result.fail("모드 선택 직전 목록 변경 — 누르지 않음").noRetry();
         log("모드 항목 선택: " + item.getText());
         // 줄 전체(누를 수 있는 부모)를 누른다. 오른쪽 ＋ 버튼은 누르지 않는다.
-        AccessibilityNodeInfo row = item.getParent();
-        boolean picked =
-                !stopRequested && row != null && row.isEnabled()
-                        && row.isClickable()
-                        && row.performAction(AccessibilityNodeInfo.ACTION_CLICK);
-        if (!picked) picked = clickNode(item);
+        AccessibilityNodeInfo list = spineList();
+        AccessibilityNodeInfo row = item;
+        boolean picked = false;
+        for (int depth = 0; depth < 5 && list != null && row != null && !row.equals(list); depth++) {
+            if (stopRequested || !row.isVisibleToUser() || !row.isEnabled() || row.isScrollable()) break;
+            if (row.isClickable()) {
+                picked = row.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+                break;
+            }
+            row = row.getParent();
+        }
         if (!picked) return Result.fail("모드 항목을 누르지 못함");
         sleep(pick(700, 450, 300));
         return null;
@@ -1508,7 +1560,8 @@ public class MacroService extends AccessibilityService {
         AccessibilityNodeInfo done =
                 waitFor(
                         () -> {
-                            if (isModeCentered(target)) return targetRoot();
+                            if (spineList() != null) return null;
+                            if (isModeCentered(target) || isModeCentered(shortName)) return targetRoot();
                             AccessibilityNodeInfo b = findCenteredOrVisible(ID_MODES_BTN);
                             if (b == null) b = findCenteredOrVisible(ID_SPINE_MODES_BTN);
                             return (b != null && !no.isEmpty() && no.equals(norm(b.getText())))
@@ -1525,7 +1578,7 @@ public class MacroService extends AccessibilityService {
         issues++;
         log("모드를 골랐지만 모드 번호가 " + no + "로 바뀐 것을 확인하지 못함");
         snapshot("모드 변경 확인 실패");
-        return Result.skip(shortName + " 선택함 — 변경 확인 안 됨");
+        return Result.fail(shortName + " 선택함 — 변경 확인 안 됨").noRetry();
     }
 
     // ---------------------------------------------------------------- 온열 (온도 창)
