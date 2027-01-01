@@ -8,14 +8,26 @@ def part(start,end):
 code = """
 import java.util.*;
 class Pages {
-""" + part('public static final int MODE_ON =','    /** 온열') + part('private static class ApplyPlan','private static final long READY_PLAIN_MS') + part('private java.util.Map<Integer, Result> runApplyBatch','private void applyPhase') + part('private ApplyPlan planApply','private Result stepOnce') + part('private static class Result','    @Override') + part('private Result runPages','private boolean pressPlay') + part('private boolean isScanMirror','private String[] pageTexts') + part('private static String norm','private static String clean') + """
+""" + part('public static final int MODE_ON =','    /** 온열') + part('private static class ApplyPlan','private static final long READY_PLAIN_MS') + part('private java.util.Map<Integer, Result> runApplyBatch','private void applyPhase') + part('private ApplyPlan planApply','private Result stepOnce') + part('private static class Result','    @Override') + part('private Result runPages','private boolean pressPlay') + part('private boolean isScanMirror','private String[] pageTexts') + part('private static String modeText','private AccessibilityNodeInfo visibleDesc') + part('private static String norm','private static String clean') + """
 static class Config { static final int ST_SPINE=2, ST_ABD=4, ST_POWER=1; String playId="";
  Set<Integer> selSpine=new HashSet<>(), selAbd=new HashSet<>();
  int active;
  boolean effBaseSpine(int d){return (active&1)!=0;}
  boolean effBaseAbd(int d){return (active&2)!=0;}
 }
-static class AccessibilityNodeInfo {
+static final String ID_SHEET_ITEM_TITLE="title";
+AccessibilityNodeInfo list=new AccessibilityNodeInfo();
+List<AccessibilityNodeInfo> items=new ArrayList<>();
+AccessibilityNodeInfo findById(String id){return list;}
+List<AccessibilityNodeInfo> allNodes(AccessibilityNodeInfo n){return items;}
+class AccessibilityNodeInfo {
+ static final int ACTION_SCROLL_BACKWARD=1,ACTION_SCROLL_FORWARD=2;
+ String text="",desc="",id="title";
+ String getText(){return text;}
+ String getContentDescription(){return desc;}
+ String getViewIdResourceName(){return id;}
+ boolean isScrollable(){return true;}
+ boolean performAction(int action){if(action==1)return false;items.get(0).text="릴렉스";return true;}
  boolean isVisibleToUser(){return true;}
  boolean isEnabled(){return true;}
 }
@@ -90,6 +102,18 @@ public static void main(String[] args) {
  }
  Pages recovered=new Pages();recovered.title[1]="LED";recovered.recover=true;
  test(recovered.run("1,2",false,false).setBits==7 && recovered.clicks==2);
+ for(String label:List.of("[표준]2.릴렉스","02. 릴렉스 모드","릴렉스","릴 렉 스 모드","2번 릴렉스","② 릴렉스","[2]릴렉스","(2)릴렉스","２．릴렉스"))
+  test(modeRank(label,"2","릴렉스")>0);
+ for(String label:List.of("12.릴렉스","2.목 어깨","2.릴렉스 플러스","생리통 치료도움(LED)","릴렉스2","3.릴렉스","2."))
+  test(modeRank(label,"2","릴렉스")==0);
+ Pages modes=new Pages();
+ AccessibilityNodeInfo entry=modes.new AccessibilityNodeInfo();
+ modes.items.add(entry);entry.desc="릴렉스 모드";entry.id="changed";
+ test(modes.findSheetItem("2","릴렉스")==entry);
+ modes.items.add(entry);test(modes.findSheetItem("2","릴렉스")==null);
+ modes.items.remove(1);entry.desc="";entry.text="목 어깨";
+ test(modes.searchSpineItem("2","릴렉스")==entry);
+ modes.list=null;test(modes.findSheetItem("2","릴렉스")==null);
  System.out.println(count+" page checks passed");
  count=0;
  for(int old=0;old<4;old++)for(int goal=0;goal<4;goal++){
