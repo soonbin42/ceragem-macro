@@ -1569,11 +1569,13 @@ public class MacroService extends AccessibilityService {
         return match;
     }
 
-    private int sliderSetting(AccessibilityNodeInfo bar) {
+    private int sliderSetting(AccessibilityNodeInfo bar, boolean refresh) {
         if (bar == null) return -1;
+        if (refresh && !bar.refresh()) return -1;
         int found = -1;
         for (int i = -1; i < bar.getChildCount(); i++) {
             AccessibilityNodeInfo n = i < 0 ? bar : bar.getChild(i);
+            if (refresh && i >= 0 && (n == null || !n.refresh())) return -1;
             if (n == null || !n.isVisibleToUser() || n.getContentDescription() == null) continue;
             String label = n.getContentDescription().toString().trim();
             if (!label.startsWith("Value,")) continue;
@@ -1594,7 +1596,12 @@ public class MacroService extends AccessibilityService {
             return -1;
         }
         int shown = heatToken(text.substring(slash + 1));
-        int slider = sliderSetting(heatChild(row, HEAT_BAR));
+        AccessibilityNodeInfo bar = heatChild(row, HEAT_BAR);
+        int slider = sliderSetting(bar, false);
+        if (shown >= 0 && slider >= 0 && shown != slider) {
+            // 이전 슬라이더 값이 남았을 수 있다. 새 트리로 다시 판독할 때까지 입력 금지.
+            sliderSetting(bar, true);
+        }
         if (shown >= 0 && shown == slider) return shown;
         heatDiagnostic = (idx + 1) + "칸 표시=" + text.replaceAll("[^0-9 /℃°COF꺼짐.]", "?")
                 + ", 설정=" + shown + ", 슬라이더=" + slider;
@@ -1639,8 +1646,9 @@ public class MacroService extends AccessibilityService {
     }
 
     private int heatAt(int idx) {
-        for (int attempt = 0; attempt < 4 && !stopRequested; attempt++) {
+        for (int attempt = 0; attempt < 11 && !stopRequested; attempt++) {
             if (attempt > 0) sleep(150);
+            if (stopRequested) return -1;
             int value = checkedRow(heatRows(), idx);
             if (value >= 0) return value;
         }
