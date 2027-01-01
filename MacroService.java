@@ -1186,7 +1186,7 @@ public class MacroService extends AccessibilityService {
         if (isHeatMode(mode)) {
             if (!heatDeviceMatches(c.deviceName(dev)))
                 return Result.fail("온열 대상 기기 이름 확인 실패").noRetry();
-            Result heat = setHeat(c, mode);
+            Result heat = setHeat(c.deviceName(dev), mode);
             return heat.kind == Result.FAIL ? heat.noRetry() : heat;
         }
         return runWithSpeed(c, dev);
@@ -1638,8 +1638,12 @@ public class MacroService extends AccessibilityService {
     }
 
     private int[] heatReadAll() {
+        return heatReadAll(5);
+    }
+
+    private int[] heatReadAll(int attempts) {
         int[] values = new int[0];
-        for (int attempt = 0; attempt < 5 && !stopRequested; attempt++) {
+        for (int attempt = 0; attempt < attempts && !stopRequested; attempt++) {
             if (attempt > 0) sleep(250);
             List<AccessibilityNodeInfo> rows = heatRows();
             values = new int[rows.size()];
@@ -1814,7 +1818,7 @@ public class MacroService extends AccessibilityService {
         return Result.fail(why + " — 기기 직접 확인").noRetry();
     }
 
-    private Result setHeat(Config c, int mode) {
+    private Result setHeat(String name, int mode) {
         heatDiagnostic = "";
         int alerts = netAlerts;
         if (stopRequested || !isHeatMode(mode)) return Result.fail("온열 중단");
@@ -1840,10 +1844,10 @@ public class MacroService extends AccessibilityService {
                     ? Result.skip("이미 설정됨 " + heatStr(want))
                     : Result.fail("온도 창 닫힘 확인 실패");
         }
-        return adjustHeat(mode, alerts, before, want);
+        return adjustHeat(name, mode, alerts, before, want);
     }
 
-    private Result adjustHeat(int mode, int alerts, int[] before, int[] want) {
+    private Result adjustHeat(String name, int mode, int alerts, int[] before, int[] want) {
         boolean batch = heatUsesBatch(mode);
         if (stopRequested || !heatSetBatch(batch) || !batchMatches(batch) || alerts != netAlerts)
             return heatFailure("일괄 설정 확인 실패");
@@ -1856,10 +1860,10 @@ public class MacroService extends AccessibilityService {
             if (expected != null) expected[i] = want[i];
             if (batch && java.util.Arrays.equals(want, heatReadAll())) break;
         }
-        return commitHeat(mode, alerts, batch, want);
+        return commitHeat(name, mode, alerts, batch, before, want);
     }
 
-    private Result commitHeat(int mode, int alerts, boolean batch, int[] want) {
+    private Result commitHeat(String name, int mode, int alerts, boolean batch, int[] before, int[] want) {
         sleep(pick(500, 350, 250));
         if (!java.util.Arrays.equals(want, heatReadAll()))
             return heatFailure("완료 직전 온도 불일치");
@@ -1874,25 +1878,68 @@ public class MacroService extends AccessibilityService {
             return heatFailure("목표 온도 또는 완료 동작 확인 실패");
         if (heatDetail() == null || alerts != netAlerts || stopRequested)
             return Result.fail("완료 후 복귀 확인 실패 — 기기 직접 확인");
-        return confirmHeat(mode, alerts, want);
+        return confirmHeat(name, mode, alerts, before, want);
     }
 
-    private Result confirmHeat(int mode, int alerts, int[] want) {
+    // 완료는 재입력하지 않는다. 같은 기기의 상세 화면만 다시 연다.
+    private boolean reopenHeatDevice(String name, int alerts) {
+        if (!closeHeatSheet() || stopRequested || netAlerts != alerts) return false;
+        Config c = Config.load(this);
+        if (!returnToList(c) || stopRequested || netAlerts != alerts) return false;
+        AccessibilityNodeInfo card = findCard(c, name, false);
+        if (card == null || stopRequested || netAlerts != alerts) return false;
+        String status = collectText(card);
+        if (isNetDown(status) || status.contains("전원 꺼짐")) return false;
+        return openDevice(c, name, card) == null && heatDeviceMatches(name)
+                && !stopRequested && netAlerts == alerts && openHeatSheet();
+    }
+
+    private long heatNow() {
+        return android.os.SystemClock.elapsedRealtime();
+    }
+
+    private Result confirmHeat(String name, int mode, int alerts, int[] before, int[] want) {
         sleep(pick(900, 700, 500));
-        if (!openHeatSheet()) return heatFailure("저장 후 온도 창 열기 실패");
-        sleep(pick(600, 400, 250));
-        int[] saved = heatReadAll();
-        log("온열 재조회 " + heatStr(saved));
-        if (!java.util.Arrays.equals(want, saved)) return heatFailure("저장값 불일치 " + heatStr(saved));
-        // 창을 열자마자 이전 편집값이 남아 있다가 기기 응답으로 교체되는 경우를 확인한다.
-        sleep(pick(850, 650, 500));
-        if (stopRequested || alerts != netAlerts) return heatFailure("저장 재확인 중 중지 또는 통신 이상");
-        int[] stable = heatReadAll();
-        log("온열 저장 재확인 " + heatStr(stable));
-        if (!java.util.Arrays.equals(want, stable)) return heatFailure("저장 재확인 불일치 " + heatStr(stable));
-        if (!closeHeatSheet() || alerts != netAlerts || stopRequested)
-            return Result.fail("재조회 종료 확인 실패");
-        return Result.ok(modeLabel(mode) + " 앱 설정 재확인 " + heatStr(saved) + "℃");
+        if (stopRequested || !heatDeviceMatches(name) || alerts != netAlerts || !openHeatSheet())
+            return heatFailure("저장 확인 불가 — 대상 또는 온도 창 확인 실패");
+        long end = heatNow() + 5000;
+        boolean reopened = false, delayed = false;
+        int matches = 0, old = 0;
+        int[] saved = new int[0];
+        while (!stopRequested && alerts == netAlerts && heatNow() < end) {
+            long delay = matches > 0 ? pick(850, 650, 500) : 350;
+            if (end - heatNow() < delay) break;
+            sleep(delay);
+            if (stopRequested || alerts != netAlerts || heatNow() > end) break;
+            saved = heatReadAll(1);
+            if (stopRequested || alerts != netAlerts || heatNow() > end) break;
+            log("온열 저장 확인 목표=" + heatStr(want) + " 조회=" + heatStr(saved));
+            if (java.util.Arrays.equals(want, saved)) {
+                if (++matches >= 2) {
+                    if (!closeHeatSheet() || alerts != netAlerts || stopRequested)
+                        return Result.fail("재조회 종료 확인 실패").noRetry();
+                    return Result.ok(modeLabel(mode) + (delayed ? " 갱신 지연 후 확인 " : " 앱 설정 재확인 ")
+                            + heatStr(saved) + "℃");
+                }
+                old = 0;
+            } else {
+                matches = 0;
+                delayed = true;
+                old = java.util.Arrays.equals(before, saved) ? old + 1 : 0;
+                if (!reopened && old >= 3) {
+                    log("이전 온도 유지 — 같은 기기 재조회 (저장 재입력 없음)");
+                    long remaining = end - heatNow();
+                    if (!reopenHeatDevice(name, alerts)) return heatFailure("저장 확인 불가 — 기기 재조회 실패");
+                    // 화면 이동 시간은 판독 대기 5초에서 제외한다.
+                    end = heatNow() + remaining;
+                    reopened = true;
+                    old = 0;
+                }
+            }
+        }
+        if (stopRequested || alerts != netAlerts) return heatFailure("저장 확인 불가 — 중지 또는 통신 이상");
+        String why = reopened && old >= 2 ? "저장 미반영 의심 — 이전 설정 유지" : "저장 확인 불가 — 갱신 미확정";
+        return heatFailure(why + " 목표=" + heatStr(want) + " 조회=" + heatStr(saved));
     }
 
     private static final String ID_SPEED_BTN = "kr.co.ceragem.iot:id/open_spine_mode_speeds";
