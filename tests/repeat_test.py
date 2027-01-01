@@ -78,11 +78,11 @@ void video(){
   step++;
  }
 }
-void cycles(){
+void cycles(String fault){
  Config.all=true;
  int[] base={44,44,44,37},high={50,50,50,50};
  for(int d=1;d<=10;d++){
-  HeatTest h=new HeatTest();h.stored=base.clone();beds.put(d,h);
+  HeatTest h=new HeatTest();h.stored=base.clone();h.fault=fault;beds.put(d,h);
  }
  for(int round=0;round<10;round++){
   for(int mode:List.of(12,13,12)){
@@ -104,7 +104,7 @@ void cycles(){
    }
   }
  }
- System.out.println("10 cycles x 10 beds: 100 unchanged, 100 high, 100 restored");
+ System.out.println(fault+" 10 cycles x 10 beds: 100 unchanged, 100 high, 100 restored");
 }
 void field267(String fault){
  Config.all=true;
@@ -163,7 +163,8 @@ public static void main(String[] args){
  new MacroService().field269(13,false);
  new MacroService().field269(12,false);
  new MacroService().field269(12,true);
- new MacroService().cycles();
+ new MacroService().cycles("");
+ new MacroService().cycles("delay");
  new MacroService().field267("field267");
  new MacroService().field267("reopen");
  System.out.println(checks+" replay checks passed");

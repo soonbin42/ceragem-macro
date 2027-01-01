@@ -86,6 +86,7 @@ public static void main(String[] args){
 }
 }
 """
+code=code.replace("android.os.SystemClock.elapsedRealtime()", "(System.nanoTime()/1000000L)")
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as d:
         f=Path(d)/"MacroService.java"
