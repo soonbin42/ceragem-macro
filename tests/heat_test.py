@@ -25,7 +25,8 @@ int netAlerts,speed,opens,commits,presses;
 boolean stopRequested,sheet,batch;
 String fault="";
 int[] v={41,42,43,44};
-int[] stored;
+int[] stored, previous;
+int refreshedThumbs;
 String order="";
 int reads, toggles, lagAt, actual, synced, lagReads;
  boolean behind(){return rowLag() && synced!=presses;}
@@ -40,11 +41,17 @@ class AccessibilityNodeInfo {
  static final int ACTION_CLICK=1;
  String id; int row;
  AccessibilityNodeInfo(String s,int i){id=s;row=i;}
+ boolean fresh;
  boolean refresh(){
+  fresh=true;
+  if(id.equals("thumb"))refreshedThumbs++;
+  if(fault.equals("refreshFail") && id.equals("thumb") && presses>0)return false;
   if(row==3 && id.equals("thumb") && fault.equals("cache"))synced=presses;
   return true;
  }
- boolean isVisibleToUser(){return true;}
+ boolean isVisibleToUser(){
+  return !(fault.equals("hiddenBar") && fresh && id.equals(HEAT_BAR));
+ }
  boolean isEnabled(){return true;}
  boolean isCheckable(){return !fault.equals("unknown");}
  boolean isChecked(){return batch;}
@@ -65,6 +72,10 @@ class AccessibilityNodeInfo {
   if(id.equals("thumb") && fault.equals("rollback") && opens==2 && reads>4 && row==3)return "Value, 50";
   if(!id.equals("thumb")||fault.equals("missing"))return null;
   if(fault.equals("conflict")&&row==2)return "Value, 42";
+  if(previous!=null && !fresh && (fault.equals("field267") || fault.equals("hiddenBar")))
+   return "Value, "+previous[row];
+  if(presses>0 && !fresh && (fault.startsWith("refresh") || fault.equals("localOnly")))
+   return "Value, "+(v[row]==50?49:v[row]+1);
   if(fieldSample && presses==0)return desc[row];
   if(row==3 && behind() && (!fault.equals("slow") || ++lagReads<=6))return "Value, "+(v[row]+1);
   return "Value, "+v[row];
@@ -73,6 +84,7 @@ class AccessibilityNodeInfo {
   return sheet?List.of(new AccessibilityNodeInfo(key,row)):List.of();
  }
  String getText(){
+  if(fault.equals("refreshRace") && fresh && presses>0)return "40 / 48 ℃";
   if(fault.equals("rollback") && opens==2 && ++reads>4 && row==3)return "32 / 50 ℃";
   if(fault.equals("stale") && ++reads>4 && row==0)return "44 / 44 ℃";
   if(fault.equals("malformed"))return "44 / 42 / 44 ℃";
@@ -92,7 +104,7 @@ class AccessibilityNodeInfo {
    commits++; sheet=fault.equals("stuck");
    if(fault.equals("net"))netAlerts++;
   }else{
-   order+=row; presses++;
+   previous=v.clone();order+=row; presses++;
    if(fault.equals("stop"))stopRequested=true;
    v[row]+=id.equals(ID_TEMP_INC)?1:-1;
    if(batch || fault.equals("leak"))Arrays.fill(v,v[row]);
@@ -156,6 +168,32 @@ public static void main(String[] args){
  HeatTest leak=new HeatTest();leak.fault="leak";leak.v=new int[]{50,50,50,50};
  int result=leak.setHeat(null,12).k;
  check(result==-1 && leak.commits==0 && leak.presses==1,"other rows changed, presses="+leak.presses);
+ int[] readings={40,38,38,39,37,40,40,38,39,43};
+ int blocked=0;
+ for(int reading:readings){
+  HeatTest h=new HeatTest();h.fault="localOnly";h.speed=2;h.actual=reading;h.lagAt=999;
+  h.stored=new int[]{50,50,50,50};
+  int k=h.setHeat(null,12).k;
+  if(k==-1 && h.presses==1 && h.commits==0){blocked++;continue;}
+  check(k==1 && h.presses==31 && h.opens==2 && h.commits==1 && Arrays.equals(h.stored,expected[1]),"restore");
+  check(h.setHeat(null,13).k==1 && Arrays.equals(h.stored,expected[2]),"high");
+  check(h.setHeat(null,12).k==1 && Arrays.equals(h.stored,expected[1]),"base again");
+ }
+ System.out.println("120827 blocked at first press: "+blocked+"/10");
+ check(blocked==0,"local refresh discarded");
+ for(String f:List.of("refreshFail","refreshRace")){
+  HeatTest h=new HeatTest();h.fault=f;h.v=new int[]{50,50,50,50};
+  check(h.setHeat(null,12).k==-1 && h.presses==1 && h.commits==0,f);
+ }
+ for(int mode=11;mode<=14;mode++){
+  for(String fault:List.of("hiddenBar","refreshFail","refreshRace","during")){
+   HeatTest h=new HeatTest();h.fault=fault;
+   h.stored=mode<13?new int[]{50,50,50,50}:new int[]{44,44,44,37};
+   int[] old=h.stored.clone();
+   check(h.setHeat(null,mode).k==-1 && h.commits==0 && h.presses==1
+      && Arrays.equals(old,h.stored),fault+" mode "+mode+" presses "+h.presses);
+  }
+ }
  System.out.println(count+" checks passed");
 }
 }
