@@ -1,0 +1,58 @@
+"""Run production list traversal and history grouping with deterministic UI state."""
+from pathlib import Path
+import tempfile, subprocess
+root=Path("app/src/main/java/com/jinanhealing/ceragemmacro")
+if not root.exists(): root=Path(".")
+s=(root/"MacroService.java").read_text()
+h=(root/"FailHistory.java").read_text()
+def part(a,b):
+    i=s.index(a)
+    return s[i:s.index(b,i)]
+code=r"""
+import java.util.*;
+import java.util.regex.*;
+class Field {
+static class Config {}
+static class AccessibilityNodeInfo {boolean isVisibleToUser(){return true;}}
+int cursor, speed=2;
+boolean stopRequested, outside;
+String visibleDevices(String head){return "V9 "+cursor;}
+boolean isListScreen(Config c){return !outside;}
+AccessibilityNodeInfo targetRoot(){return new AccessibilityNodeInfo();}
+AccessibilityNodeInfo findExactText(String name){return name.equals(visibleDevices(""))?targetRoot():null;}
+AccessibilityNodeInfo containerOf(AccessibilityNodeInfo t){return t;}
+boolean scrollList(boolean forward){cursor=Math.min(10,Math.max(1,cursor+(forward?1:-1)));return true;}
+void swipeList(boolean f){}
+int pick(int a,int b,int c){return a;}
+void sleep(int ms){}
+AccessibilityNodeInfo waitFor(java.util.function.Supplier<AccessibilityNodeInfo> f,long ms){return f.get();}
+static class Context{}
+static final String SEP="===";
+static String read(Context c){
+ return "[1] 끄기 · v1.0.54\n❌ MASTER V9 06 — 중지됨\n"+SEP+
+        "[2] 온열 · v1.0.56\n❌ MASTER V9 06 — 설정 온도 판독 실패\n";
+}
+""" +part('private AccessibilityNodeInfo searchCards','/** 기기 화면에서 뒤로')+part('private static boolean isNetDown','/** 목록의 그 기기')+h[h.index('public static String withSummary'):h.rindex('}')]+r"""
+static int checks;
+static void check(boolean flag){if(!flag)throw new AssertionError(checks);checks++;}
+public static void main(String[] args){
+ for(int i=1;i<=10;i++)for(int j=1;j<=10;j++){
+  Field f=new Field();f.cursor=i;f.speed=i%3;
+  check(f.searchCards(new Config(),"V9 "+j,"V9")!=null && f.cursor==j);
+ }
+ Field f=new Field();f.cursor=5;
+ check(f.searchCards(new Config(),"V9 11","V9")==null);
+ f.outside=true;check(f.searchCards(new Config(),"V9 1","V9")==null);
+ check(isNetDown("MASTER V9 06 네트워크 연결안됨"));
+ check(!isNetDown("MASTER V9 06 사용 가능"));
+ String report=withSummary(new Context());
+ check(report.contains("# v1.0.54\n사용자 중지 기기 1건") && report.contains("# v1.0.56\n사용자 중지 기기 0건"));
+ check(report.contains("- MASTER V9 06: 1번")&&!report.contains("- 중지됨:"));
+ System.out.println(checks+" field checks passed");
+}
+}
+"""
+with tempfile.TemporaryDirectory() as d:
+    path=Path(d)/"Field.java"
+    path.write_text(code)
+    subprocess.run(["java",str(path)],check=True,timeout=30)

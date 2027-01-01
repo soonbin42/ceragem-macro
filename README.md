@@ -2,7 +2,7 @@
 
 국립진안고원산림치유원의 세라젬 마스터 V9 여러 대를 **세라젬 IoT 앱에서 차례로 대신 눌러** 켜고, 실행하고, 끄는 안드로이드 앱입니다.
 
-현재 소스 기준은 **v26.2**입니다. 설치 앱과 GitHub Releases의 버전은 별도로 `1.0.<GitHub Actions 실행 번호>`로 표시됩니다. 변경 내역은 [CHANGELOG.md](CHANGELOG.md)를 확인하세요.
+현재 소스 기준은 **v26.3**입니다. 설치 앱과 GitHub Releases의 버전은 별도로 `1.0.<GitHub Actions 실행 번호>`로 표시됩니다. 변경 내역은 [CHANGELOG.md](CHANGELOG.md)를 확인하세요.
 
 ## 설치
 
@@ -36,6 +36,8 @@ Android 8.0(API 26) 이상이 필요하며, 세라젬 IoT 앱이 설치되어 �
 | 복부만 높게 | 위 세 칸 유지, 마지막 칸 50℃ |
 
 위 값은 v26의 기존 설정입니다. 마지막 칸이 복부인지, 표시값과 실제 장비가 일치하는지는 현장에서 확인해야 합니다. 네 칸과 일괄 설정 상태를 확인한 뒤 증감 버튼으로 조절합니다. 슬라이더를 쓰던 버전보다 오래 걸릴 수 있습니다. 완료 후 창을 다시 열어 앱 설정값을 확인합니다. 이미 일치하면 완료를 누르지 않고 닫습니다.
+
+네 행 각각에서 슬래시 오른쪽 설정값과 슬라이더의 Value 설명을 대조합니다. 읽는 동안 값이 바뀌면 다시 조회하고, 불일치가 지속되면 적용을 중단합니다. 실패 기록 공유에서 버전별 문제와 중지 내역을 확인하세요.
 
 실패하거나 중지하면 실제 장비 상태와 온도 창을 직접 확인하세요. 중지는 자동 조작을 멈추는 기능이며 장비 전원을 끄거나 이미 반영된 변경을 되돌리지 않습니다. [검수 내역](CHANGELOG.md)을 참고하세요.
 
@@ -72,7 +74,7 @@ Android 10 이상에서는 리포트·분석 파일을 Download 폴더에 저장
 - 세라젬 IoT 앱 화면에서만 조작과 화면 분석을 진행합니다. 전원 끄기 버튼은 지정된 ID로 찾습니다.
 - 시작과 복부 멈춤은 화면 상태가 바뀌었는지 확인합니다. 통신 지연 등으로 확인되지 않으면 기기를 직접 확인하세요. 조작을 다시 보내면 이미 작동 중인 기능이 멈출 수 있습니다.
 - 점검에서 읽지 못한 기기가 있으면 미완료로 표시합니다. 다시 점검한 다음 적용하세요.
-- 검증은 `python3 tests/heat_test.py`, `python3 tests/page_test.py`, `python3 tests/batch_test.py`와 StateTest, Android Lint, APK 서명 확인으로 진행합니다. GitHub Actions의 Android verification에서 실행 결과를 확인할 수 있습니다.
+- 검증은 `python3 tests/heat_test.py`, `python3 tests/page_test.py`, `python3 tests/batch_test.py`, `python3 tests/field_test.py`와 StateTest, Android Lint, APK 서명 확인으로 진행합니다. GitHub Actions의 Android verification에서 실행 결과를 확인할 수 있습니다.
 
 ## 설치 후 확인
 

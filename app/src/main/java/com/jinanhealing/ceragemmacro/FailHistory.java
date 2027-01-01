@@ -86,11 +86,28 @@ public final class FailHistory {
     public static String withSummary(Context ctx) {
         String s = read(ctx);
         if (s.isEmpty()) return "";
+        StringBuilder result = new StringBuilder("# 세라젬 일괄조작 문제 기록 (저장된 실행만)\n");
+        Map<String,StringBuilder> versions = new LinkedHashMap<>();
+        for (String block : s.split(Pattern.quote(SEP))) {
+            int end = block.indexOf('\n');
+            String header = end < 0 ? block : block.substring(0,end);
+            int pos = header.lastIndexOf(" · v");
+            String version = pos < 0 ? "버전 미상" : header.substring(pos+3);
+            versions.computeIfAbsent(version, k -> new StringBuilder()).append(block).append('\n');
+        }
+        for (Map.Entry<String,StringBuilder> part : versions.entrySet())
+            result.append("\n# ").append(part.getKey()).append("\n").append(summarize(part.getValue().toString()));
+        return result.append("\n## 실행별 기록\n\n").append(s).toString();
+    }
+
+    static String summarize(String s) {
+        int stops = 0;
         Map<String, Integer> perDevice = new TreeMap<>();
         Map<String, Integer> perReason = new LinkedHashMap<>();
         Pattern p = Pattern.compile("^(❌|⚠️?|❔) (.+? \\d+) — (.*)$", Pattern.MULTILINE);
         Matcher m = p.matcher(s);
         while (m.find()) {
+            if (m.group(3).contains("중지됨")) { stops++; continue; }
             perDevice.merge(m.group(2), 1, Integer::sum);
             String reason = m.group(3).replaceAll("^.*? / ", "").trim();
             if (reason.length() > 40) reason = reason.substring(0, 40) + "…";
@@ -101,7 +118,7 @@ public final class FailHistory {
         while (nm.find()) net += Integer.parseInt(nm.group(1));
 
         StringBuilder sb = new StringBuilder();
-        sb.append("# 세라젬 일괄조작 실패 기록 모음 (").append(count(ctx)).append("회 실행)\n\n");
+        sb.append("사용자 중지 기기 ").append(stops).append("건 (문제 집계 제외)\n");
         sb.append("## 기기별 문제 횟수\n");
         if (perDevice.isEmpty()) sb.append("(없음)\n");
         for (Map.Entry<String, Integer> e : perDevice.entrySet()) {
@@ -113,7 +130,7 @@ public final class FailHistory {
             sb.append("- ").append(e.getKey()).append(": ").append(e.getValue()).append("번\n");
         }
         sb.append("\n네트워크 알림 합계: ").append(net).append("번\n");
-        sb.append("\n## 실행별 기록\n\n").append(s);
+
         return sb.toString();
     }
 }

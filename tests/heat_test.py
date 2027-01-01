@@ -25,6 +25,11 @@ int netAlerts,speed,opens,commits,presses;
 boolean stopRequested,sheet,batch;
 String fault="";
 int[] v={41,42,43,44};
+int reads;
+boolean fieldSample;
+// 20270101_102548: four TextViews and nested SeekBar descriptions.
+String[] display={"44 / 44 ℃","44 / 44 ℃","42 / 44 ℃","37 / 37 ℃"};
+String[] desc={"Value, 44","Value, 44","Value, 44","Value, 37"};
 static final String ID_SHEET_DONE="done";
 static final int GLOBAL_ACTION_BACK=1;
 class AccessibilityNodeInfo {
@@ -36,12 +41,30 @@ class AccessibilityNodeInfo {
  boolean isCheckable(){return !fault.equals("unknown");}
  boolean isChecked(){return batch;}
  void getBoundsInScreen(Rect r){r.top=row*10;}
- int getChildCount(){return fault.equals("partial")?3:4;}
- AccessibilityNodeInfo getChild(int i){return new AccessibilityNodeInfo("row",i);}
+ String getViewIdResourceName(){return id;}
+ int getChildCount(){
+  if(id.equals("row"))return 4;
+  if(id.equals(HEAT_BAR))return 1;
+  return fault.equals("partial")?3:4;
+ }
+ AccessibilityNodeInfo getChild(int i){
+  if(id.equals("row"))return new AccessibilityNodeInfo(new String[]{ID_TEMP_DEC,ID_TEMP_TEXT,ID_TEMP_INC,HEAT_BAR}[i],row);
+  if(id.equals(HEAT_BAR))return new AccessibilityNodeInfo("thumb",row);
+  return new AccessibilityNodeInfo("row",i);
+ }
+ String getContentDescription(){
+  if(!id.equals("thumb")||fault.equals("missing"))return null;
+  if(fault.equals("conflict")&&row==2)return "Value, 42";
+  if(fieldSample && presses==0)return desc[row];
+  return "Value, "+v[row];
+ }
  List<AccessibilityNodeInfo> findAccessibilityNodeInfosByViewId(String key){
   return sheet?List.of(new AccessibilityNodeInfo(key,row)):List.of();
  }
- String getText(){return fault.equals("bad")?"44 / 4.5":"30 / "+v[row]+" ℃";}
+ String getText(){
+  if(fault.equals("loading") && reads++<4)return null;
+  if(fieldSample && presses==0)return display[row];
+  return fault.equals("bad")?"44 / 4.5":"30 / "+v[row]+" ℃";}
  boolean performAction(int action){
   if(id.equals(ID_TEMP_BTN)){
    sheet=true; opens++;
@@ -88,6 +111,17 @@ public static void main(String[] args){
  }
  for(String s:List.of("OFF","꺼짐","0"))check(heatToken(s)==0,s);
  for(String s:List.of("9999999999999","-1","51","4.5","44 / 50","OFFSET","꺼지지 않음",""))check(heatToken(s)==-1,s);
+ for(int i=0;i<4;i++){
+  HeatTest h=new HeatTest();h.v=new int[]{44,44,44,37};h.fieldSample=true;
+  int[] goal=i==3?new int[]{44,44,44,50}:expected[i];
+  check(h.setHeat(null,11+i).k==(i==1?0:1) && Arrays.equals(h.v,goal) && h.commits==(i==1?0:1) && !h.sheet,"field "+i);
+ }
+ for(String fault:List.of("missing","conflict")){
+  HeatTest h=new HeatTest();h.fieldSample=true;h.fault=fault;
+  check(h.setHeat(null,13).k==-1 && h.presses==0 && h.commits==0,fault);
+ }
+ HeatTest loading=new HeatTest();loading.fault="loading";
+ check(loading.setHeat(null,12).k==1,"loading");
  System.out.println(count+" checks passed");
 }
 }
