@@ -21,7 +21,7 @@ static class AccessibilityNodeInfo {
 }
 String ID_PLAY="play";
 boolean stopRequested, stuck, disabled, noMove;
-int issues, idx, clicks;
+int issues, idx, clicks, resets; boolean recover;
 String[] title={"릴렉스 모드","음파 진동"}, status={"마사지 대기","마사지 대기"};
 String centeredTitle(){return title[idx];}
 String[] centeredPageTexts(){return new String[]{title[idx],status[idx]};}
@@ -29,7 +29,7 @@ String[] pageTexts(AccessibilityNodeInfo n){return centeredPageTexts();}
 AccessibilityNodeInfo targetRoot(){return new AccessibilityNodeInfo();}
 AccessibilityNodeInfo findCenteredById(String id){return disabled?null:targetRoot();}
 AccessibilityNodeInfo waitFor(java.util.function.Supplier<AccessibilityNodeInfo> f,long t){return stopRequested?null:f.get();}
-void goToFirstPage(){idx=0;}
+void goToFirstPage(){if(recover && ++resets==2)title[1]="음파 진동";idx=0;}
 void showModePages(){}
 void log(String s){}
 void snapshot(String s){}
@@ -80,6 +80,8 @@ public static void main(String[] args) {
  test(r.kind==Result.FAIL && r.noRetry && r.clearBits==0);
  p.title[1]="LED";
  test(p.run("1,2",false,true).actual==-1);
+ Pages recovered=new Pages();recovered.title[1]="LED";recovered.recover=true;
+ test(recovered.run("1,2",false,false).setBits==7 && recovered.clicks==2);
  System.out.println(count+" page checks passed");
  count=0;
  for(int old=0;old<4;old++)for(int goal=0;goal<4;goal++){
