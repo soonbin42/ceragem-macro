@@ -1581,7 +1581,8 @@ public class MacroService extends AccessibilityService {
 
     private int sliderSetting(AccessibilityNodeInfo bar, boolean refresh) {
         if (bar == null) return -1;
-        if (refresh && !bar.refresh()) return -1;
+        if (refresh && (!bar.refresh() || !bar.isVisibleToUser()
+                || !HEAT_BAR.equals(bar.getViewIdResourceName()))) return -1;
         int found = -1;
         for (int i = -1; i < bar.getChildCount(); i++) {
             AccessibilityNodeInfo n = i < 0 ? bar : bar.getChild(i);
