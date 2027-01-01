@@ -2,7 +2,7 @@
 
 국립진안고원산림치유원의 세라젬 마스터 V9 여러 대를 **세라젬 IoT 앱에서 차례로 대신 눌러** 켜고, 실행하고, 끄는 안드로이드 앱입니다.
 
-현재 소스 기준은 **v26.3**입니다. 설치 앱과 GitHub Releases의 버전은 별도로 `1.0.<GitHub Actions 실행 번호>`로 표시됩니다. 변경 내역은 [CHANGELOG.md](CHANGELOG.md)를 확인하세요.
+현재 소스 기준은 **v26.4**입니다. 설치 앱과 GitHub Releases의 버전은 별도로 `1.0.<GitHub Actions 실행 번호>`로 표시됩니다. 변경 내역은 [CHANGELOG.md](CHANGELOG.md)를 확인하세요.
 
 ## 설치
 
@@ -74,7 +74,7 @@ Android 10 이상에서는 리포트·분석 파일을 Download 폴더에 저장
 - 세라젬 IoT 앱 화면에서만 조작과 화면 분석을 진행합니다. 전원 끄기 버튼은 지정된 ID로 찾습니다.
 - 시작과 복부 멈춤은 화면 상태가 바뀌었는지 확인합니다. 통신 지연 등으로 확인되지 않으면 기기를 직접 확인하세요. 조작을 다시 보내면 이미 작동 중인 기능이 멈출 수 있습니다.
 - 점검에서 읽지 못한 기기가 있으면 미완료로 표시합니다. 다시 점검한 다음 적용하세요.
-- 검증은 `python3 tests/heat_test.py`, `python3 tests/page_test.py`, `python3 tests/batch_test.py`, `python3 tests/field_test.py`와 StateTest, Android Lint, APK 서명 확인으로 진행합니다. GitHub Actions의 Android verification에서 실행 결과를 확인할 수 있습니다.
+- 검증은 `python3 tests/heat_test.py`, `python3 tests/page_test.py`, `python3 tests/batch_test.py`, `python3 tests/field_test.py`, `python3 tests/repeat_test.py`와 StateTest, Android Lint, APK 서명 확인으로 진행합니다. GitHub Actions의 Android verification에서 실행 결과를 확인할 수 있습니다.
 
 ## 설치 후 확인
 
