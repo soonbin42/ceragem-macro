@@ -28,8 +28,19 @@ public final class FailHistory {
         return new File(ctx.getFilesDir(), FILE);
     }
 
+    private static String limitBlock(String block) {
+        if (block.getBytes(StandardCharsets.UTF_8).length <= MAX_BYTES) return block;
+        // 가장 최근 실행 하나가 한도를 넘더라도 결과 요약은 보존한다.
+        String suffix = "\n…(상세 기록 일부 생략)";
+        byte[] bytes = block.getBytes(StandardCharsets.UTF_8);
+        int end = MAX_BYTES - suffix.getBytes(StandardCharsets.UTF_8).length;
+        while ((bytes[end] & 0xc0) == 0x80) end--;
+        return new String(bytes, 0, end, StandardCharsets.UTF_8) + suffix;
+    }
+
     public static synchronized void append(Context ctx, String block) {
         try {
+            block = limitBlock(block);
             String old = read(ctx);
             String all = old.isEmpty() ? block : old + SEP + block;
             byte[] data = all.getBytes(StandardCharsets.UTF_8);
