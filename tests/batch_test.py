@@ -54,6 +54,7 @@ Result stepOnce(Config c,int m,String n,boolean rel,int d,List<String> pg){
 Result runStartLadder(Config c,ApplyState s,int d,String n,boolean[] rel){
  trace+="R"+d;return Result.ok("started");
 }
+Result finalHeatCheck(String n,int m,Result r,boolean fresh){throw new AssertionError();}
 Result doDevice(Config c,int m,String n,boolean rel,int d){
  boolean first=trace.isEmpty();trace+=d;
  if(first && scenario.equals("retry"))return Result.fail("fail");
