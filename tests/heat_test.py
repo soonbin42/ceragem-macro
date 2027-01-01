@@ -25,7 +25,8 @@ int netAlerts,speed,opens,commits,presses;
 boolean stopRequested,sheet,batch;
 String fault="";
 int[] v={41,42,43,44};
-int[] stored;
+int[] stored, previous;
+int refreshedThumbs;
 String order="";
 int reads, toggles, lagAt, actual, synced, lagReads;
  boolean behind(){return rowLag() && synced!=presses;}
@@ -43,11 +44,14 @@ class AccessibilityNodeInfo {
  boolean fresh;
  boolean refresh(){
   fresh=true;
+  if(id.equals("thumb"))refreshedThumbs++;
   if(fault.equals("refreshFail") && id.equals("thumb") && presses>0)return false;
   if(row==3 && id.equals("thumb") && fault.equals("cache"))synced=presses;
   return true;
  }
- boolean isVisibleToUser(){return true;}
+ boolean isVisibleToUser(){
+  return !(fault.equals("hiddenBar") && fresh && id.equals(HEAT_BAR));
+ }
  boolean isEnabled(){return true;}
  boolean isCheckable(){return !fault.equals("unknown");}
  boolean isChecked(){return batch;}
@@ -68,6 +72,8 @@ class AccessibilityNodeInfo {
   if(id.equals("thumb") && fault.equals("rollback") && opens==2 && reads>4 && row==3)return "Value, 50";
   if(!id.equals("thumb")||fault.equals("missing"))return null;
   if(fault.equals("conflict")&&row==2)return "Value, 42";
+  if(previous!=null && !fresh && (fault.equals("field267") || fault.equals("hiddenBar")))
+   return "Value, "+previous[row];
   if(presses>0 && !fresh && (fault.startsWith("refresh") || fault.equals("localOnly")))
    return "Value, "+(v[row]==50?49:v[row]+1);
   if(fieldSample && presses==0)return desc[row];
@@ -98,7 +104,7 @@ class AccessibilityNodeInfo {
    commits++; sheet=fault.equals("stuck");
    if(fault.equals("net"))netAlerts++;
   }else{
-   order+=row; presses++;
+   previous=v.clone();order+=row; presses++;
    if(fault.equals("stop"))stopRequested=true;
    v[row]+=id.equals(ID_TEMP_INC)?1:-1;
    if(batch || fault.equals("leak"))Arrays.fill(v,v[row]);
@@ -178,6 +184,15 @@ public static void main(String[] args){
  for(String f:List.of("refreshFail","refreshRace")){
   HeatTest h=new HeatTest();h.fault=f;h.v=new int[]{50,50,50,50};
   check(h.setHeat(null,12).k==-1 && h.presses==1 && h.commits==0,f);
+ }
+ for(int mode=11;mode<=14;mode++){
+  for(String fault:List.of("hiddenBar","refreshFail","refreshRace","during")){
+   HeatTest h=new HeatTest();h.fault=fault;
+   h.stored=mode<13?new int[]{50,50,50,50}:new int[]{44,44,44,37};
+   int[] old=h.stored.clone();
+   check(h.setHeat(null,mode).k==-1 && h.commits==0 && h.presses==1
+      && Arrays.equals(old,h.stored),fault+" mode "+mode+" presses "+h.presses);
+  }
  }
  System.out.println(count+" checks passed");
 }
