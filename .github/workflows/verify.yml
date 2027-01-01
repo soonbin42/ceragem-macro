@@ -26,7 +26,7 @@ jobs:
           python3 tests/batch_test.py
           python3 tests/repeat_test.py
           python3 tests/field_test.py
-          gradle assembleDebug assembleRelease testDebugUnitTest testReleaseUnitTest lintDebug lintRelease --stacktrace
+          gradle assembleDebug assembleRelease test lintDebug lintRelease --stacktrace
           android_jar=$(find "$ANDROID_HOME/platforms" -name android.jar | sort -V | tail -1)
           test -f "$android_jar"
           mkdir -p /tmp/state-test
