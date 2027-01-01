@@ -1114,6 +1114,7 @@ public class MacroService extends AccessibilityService {
         // 목록의 상태 글자는 앱을 막 열었을 때 '사용 가능'으로 먼저 나왔다가 늦게 '(전원 꺼짐)'으로 바뀐다.
         // 그래서 '전원 꺼짐'만 믿고, 켜짐 여부는 기기 화면에서 판단한다.
         boolean off = status.contains("전원 꺼짐");
+        if (isHeatMode(mode) && off) return Result.skip("전원 꺼짐 — 온열 변경 생략");
         if (mode == MODE_ON) {
             // 목록만 보고 '이미 켜짐'으로 건너뛰지 않는다
         } else if (mode == MODE_OFF) {
@@ -1195,6 +1196,7 @@ public class MacroService extends AccessibilityService {
             waitAfterPowerOn();
         }
         if (visibleText("전원을 켜 주세요") != null || visibleText("전원을 켜주세요") != null) {
+            if (isHeatMode(mode)) return Result.skip("전원 꺼짐 — 온열 변경 생략");
             if (mode == MODE_CHECK) {
                 Result r = Result.skip("전원 꺼짐");
                 r.actual = 0;
@@ -1307,8 +1309,8 @@ public class MacroService extends AccessibilityService {
                             if (a == null) a = textContaining("끄는 중");
                             return a;
                         },
-                        pick(3500, 3000, 2500));
-        if (done != null) return Result.ok("껐음");
+                        pick(6500, 5500, 4500));
+        if (done != null) return Result.ok("꺼짐 또는 종료 진행 확인");
         return Result.fail("전원 버튼 누름 (꺼짐 확인 안 됨)").noRetry();
     }
 
@@ -1552,26 +1554,82 @@ public class MacroService extends AccessibilityService {
         return value <= 50 ? value : -1;
     }
 
-    // 슬라이더 진행률은 섭씨와 단위가 다를 수 있다. 설정 온도 표시만 신뢰한다.
-    private int heatValue(AccessibilityNodeInfo row) {
-        List<AccessibilityNodeInfo> fields = row.findAccessibilityNodeInfosByViewId(ID_TEMP_TEXT);
-        if (fields == null || fields.size() != 1 || !fields.get(0).isVisibleToUser()) return -1;
-        CharSequence text = fields.get(0).getText();
-        if (text == null) return -1;
-        String tx = text.toString();
-        return heatToken(tx.substring(tx.indexOf('/') + 1));
+    private static final String HEAT_BAR = "kr.co.ceragem.iot:id/seek_master_v_temperature";
+    private String heatDiagnostic = "";
+
+    // 한 행의 직계 자식만 사용한다. 창 머리에도 같은 ID가 있다.
+    private AccessibilityNodeInfo heatChild(AccessibilityNodeInfo parent, String id) {
+        AccessibilityNodeInfo match = null;
+        for (int i = 0; i < parent.getChildCount(); i++) {
+            AccessibilityNodeInfo n = parent.getChild(i);
+            if (n == null || !n.isVisibleToUser() || !id.equals(n.getViewIdResourceName())) continue;
+            if (match != null) return null;
+            match = n;
+        }
+        return match;
+    }
+
+    private int sliderSetting(AccessibilityNodeInfo bar) {
+        if (bar == null) return -1;
+        int found = -1;
+        for (int i = -1; i < bar.getChildCount(); i++) {
+            AccessibilityNodeInfo n = i < 0 ? bar : bar.getChild(i);
+            if (n == null || !n.isVisibleToUser() || n.getContentDescription() == null) continue;
+            String label = n.getContentDescription().toString().trim();
+            if (!label.startsWith("Value,")) continue;
+            int value = heatToken(label.substring(6));
+            if (value < 0 || (found >= 0 && value != found)) return -1;
+            found = value;
+        }
+        return found;
+    }
+
+    private int heatValue(AccessibilityNodeInfo row, int idx) {
+        AccessibilityNodeInfo field = heatChild(row, ID_TEMP_TEXT);
+        CharSequence raw = field == null ? null : field.getText();
+        String text = raw == null ? "" : raw.toString().replace('\u00a0',' ').replace('\u202f',' ').trim();
+        int slash = text.indexOf('/');
+        int shown = heatToken(text.substring(slash + 1));
+        int slider = sliderSetting(heatChild(row, HEAT_BAR));
+        if (shown >= 0 && shown == slider) return shown;
+        heatDiagnostic = (idx + 1) + "칸 표시=" + text.replaceAll("[^0-9 /℃°COF꺼짐.]", "?")
+                + ", 설정=" + shown + ", 슬라이더=" + slider;
+        log("온열 판독 " + heatDiagnostic);
+        return -1;
     }
 
     private int[] heatReadAll() {
-        List<AccessibilityNodeInfo> rows = heatRows();
-        int[] v = new int[rows.size()];
-        for (int i = 0; i < v.length; i++) v[i] = heatValue(rows.get(i));
-        return v;
+        int[] values = new int[0];
+        for (int attempt = 0; attempt < 5 && !stopRequested; attempt++) {
+            if (attempt > 0) sleep(250);
+            List<AccessibilityNodeInfo> rows = heatRows();
+            values = new int[rows.size()];
+            boolean valid = rows.size() == 4;
+            if (!valid) heatDiagnostic = "표시 행 " + rows.size();
+            for (int i = 0; i < values.length; i++) {
+                values[i] = heatValue(rows.get(i), i);
+                if (values[i] < 0) valid = false;
+            }
+            if (valid) {
+                heatDiagnostic = "";
+                return values;
+            }
+        }
+        return values;
     }
 
     private int heatAt(int idx) {
-        List<AccessibilityNodeInfo> rows = heatRows();
-        return rows.size() == 4 && idx >= 0 && idx < 4 ? heatValue(rows.get(idx)) : -1;
+        for (int attempt = 0; attempt < 4 && !stopRequested; attempt++) {
+            if (attempt > 0) sleep(150);
+            List<AccessibilityNodeInfo> rows = heatRows();
+            if (rows.size() != 4) continue;
+            int value = heatValue(rows.get(idx), idx);
+            if (value >= 0) {
+                heatDiagnostic = "";
+                return value;
+            }
+        }
+        return -1;
     }
 
     /** 값이 before에서 바뀔 때까지 최대 ms 기다린다. 마지막으로 읽은 값. */
@@ -1588,7 +1646,7 @@ public class MacroService extends AccessibilityService {
     /** 줄이기/늘리기 버튼 한 번. 버튼이 없거나 눌리지 않는 상태(한계)면 false. */
     private boolean heatPress(int idx, boolean up, boolean batch, int before) {
         List<AccessibilityNodeInfo> rows = heatRows();
-        if (rows.size() != 4 || heatValue(rows.get(idx)) != before) return false;
+        if (rows.size() != 4 || heatValue(rows.get(idx), idx) != before) return false;
         List<AccessibilityNodeInfo> bs =
                 rows.get(idx).findAccessibilityNodeInfosByViewId(up ? ID_TEMP_INC : ID_TEMP_DEC);
         if (bs == null || bs.size() != 1 || !batchMatches(batch)) return false;
@@ -1683,11 +1741,24 @@ public class MacroService extends AccessibilityService {
     }
 
     private Result heatFailure(String why) {
-        if (!stopRequested && findById(ID_TEMP_LIST) != null) closeHeatSheet();
+        if (!heatDiagnostic.isEmpty()) why += " (" + heatDiagnostic + ")";
+        if (!stopRequested && findById(ID_TEMP_LIST) != null) {
+            log("온열 실패 화면 " + why);
+            for (AccessibilityNodeInfo row : heatRows()) {
+                StringBuilder ids = new StringBuilder();
+                for (int i = 0; i < row.getChildCount(); i++) {
+                    AccessibilityNodeInfo n = row.getChild(i);
+                    if (n != null) ids.append(n.getViewIdResourceName()).append(' ');
+                }
+                log("온열 행 구조 " + ids);
+            }
+            closeHeatSheet();
+        }
         return Result.fail(why + " — 기기 직접 확인").noRetry();
     }
 
     private Result setHeat(Config c, int mode) {
+        heatDiagnostic = "";
         int alerts = netAlerts;
         if (stopRequested || !isHeatMode(mode)) return Result.fail("온열 중단");
         sleep(pick(1200, 800, 500));
@@ -1844,6 +1915,14 @@ public class MacroService extends AccessibilityService {
                 waitFor(() -> centeredTitle().isEmpty() ? null : targetRoot(), 3000);
                 // 한 칸씩 넘기고, 가운데 모드 이름이 '처음 보는 이름'으로 바뀐 것을 확인한다
                 advance(target, pages);
+                if (target == 2 && current == 2 && !norm(centeredTitle()).contains("음파")
+                        && !stopRequested) {
+                    log("복부 페이지 재탐색 — 실행 버튼은 누르지 않음");
+                    goToFirstPage();
+                    visited.clear();
+                    current = 1;
+                    advance(target, pages);
+                }
                 if (current != target) {
                     issues++;
                     failed.add(target + "번 페이지로 못 넘어감");
@@ -2396,6 +2475,8 @@ public class MacroService extends AccessibilityService {
         log(
                 "⚠ 목록에 '네트워크 연결안됨' — 세라젬 앱을 한 번 다시 엶 ("
                         + (netRetryPass ? "안 되면 이 기기는 건너뜀)" : "안 되면 정상 기기를 먼저 하고 마지막에 다시 확인)"));
+        AccessibilityNodeInfo restored = waitCardNetUp(name, 1500);
+        if (restored != null) return restored;
         relaunchReason = name + " 네트워크 연결안됨";
         if (!stopRequested && launchTarget()) {
             AccessibilityNodeInfo fresh = findCard(c, name, true);
@@ -2457,7 +2538,14 @@ public class MacroService extends AccessibilityService {
         if (any == null) return null;
         sleep(fresh ? 1500 : pick(600, 300, 100)); // 기기 상태 글자가 새로 고쳐질 시간
 
-        for (int i = 0; i < 12 && !stopRequested; i++) {
+        return searchCards(c, name, head);
+    }
+
+    private AccessibilityNodeInfo searchCards(Config c, String name, String head) {
+        boolean forward = true;
+        String previous = "";
+        for (int i = 0; i < 24 && !stopRequested; i++) {
+            if (!isListScreen(c) && waitFor(() -> isListScreen(c) ? targetRoot() : null, 1800) == null) return null;
             AccessibilityNodeInfo t = findExactText(name);
             if (t != null && t.isVisibleToUser()) {
                 if (speed >= 2) return containerOf(t);
@@ -2465,7 +2553,13 @@ public class MacroService extends AccessibilityService {
                 AccessibilityNodeInfo again = findExactText(name);
                 return again != null && again.isVisibleToUser() ? containerOf(again) : null;
             }
-            if (!scrollForward()) swipeListUp();
+            String visible = visibleDevices(head);
+            if (visible.equals(previous) || i == 12) {
+                if (!forward && visible.equals(previous)) break;
+                forward = false;
+            }
+            previous = visible;
+            if (!scrollList(forward)) swipeList(forward);
             sleep(pick(900, 700, 450));
         }
         AccessibilityNodeInfo t = findExactText(name);
@@ -2732,7 +2826,7 @@ public class MacroService extends AccessibilityService {
                 device = body.substring(3);
                 continue;
             }
-            if (body.contains("❌")
+            if (body.startsWith("온열 행 구조") || body.startsWith("온열 판독") || body.contains("❌")
                     || body.contains("⚠")
                     || body.contains("확인 안 됨")
                     || body.contains("다시 누름")
@@ -3002,13 +3096,24 @@ public class MacroService extends AccessibilityService {
         return tap(r.centerX(), r.centerY());
     }
 
-    private boolean scrollForward() {
+    private String visibleDevices(String head) {
+        AccessibilityNodeInfo root = targetRoot();
+        if (root == null) return "";
+        StringBuilder ids = new StringBuilder();
+        for (AccessibilityNodeInfo n : allNodes(root)) {
+            if (n.isVisibleToUser() && norm(n.getText()).startsWith(norm(head)))
+                ids.append(norm(n.getText())).append('|');
+        }
+        return ids.toString();
+    }
+
+    private boolean scrollList(boolean forward) {
         AccessibilityNodeInfo root = targetRoot();
         if (root == null) return false;
         AccessibilityNodeInfo best = null;
         long bestArea = 0;
         for (AccessibilityNodeInfo n : allNodes(root)) {
-            if (!n.isScrollable()) continue;
+            if (!n.isVisibleToUser() || !n.isScrollable()) continue;
             Rect r = new Rect();
             n.getBoundsInScreen(r);
             long area = (long) r.width() * r.height();
@@ -3017,14 +3122,15 @@ public class MacroService extends AccessibilityService {
                 best = n;
             }
         }
-        return best != null && best.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD);
+        return best != null && !stopRequested && best.performAction(forward ? AccessibilityNodeInfo.ACTION_SCROLL_FORWARD : AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD);
     }
 
-    private void swipeListUp() {
+    private void swipeList(boolean forward) {
         Rect s = screenRect();
         if (s == null) return;
         int x = s.centerX();
-        swipe(x, (int) (s.top + s.height() * 0.78), x, (int) (s.top + s.height() * 0.3), 350);
+        int low = (int)(s.top + s.height() * 0.78), high = (int)(s.top + s.height() * 0.3);
+        swipe(x, forward ? low : high, x, forward ? high : low, 350);
     }
 
     private Rect screenRect() {
