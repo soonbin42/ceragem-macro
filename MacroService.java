@@ -1589,6 +1589,10 @@ public class MacroService extends AccessibilityService {
         CharSequence raw = field == null ? null : field.getText();
         String text = raw == null ? "" : raw.toString().replace('\u00a0',' ').replace('\u202f',' ').trim();
         int slash = text.indexOf('/');
+        if (slash != text.lastIndexOf('/')) {
+            heatDiagnostic = (idx + 1) + "칸 온도 구분자 중복";
+            return -1;
+        }
         int shown = heatToken(text.substring(slash + 1));
         int slider = sliderSetting(heatChild(row, HEAT_BAR));
         if (shown >= 0 && shown == slider) return shown;
@@ -1618,16 +1622,27 @@ public class MacroService extends AccessibilityService {
         return values;
     }
 
+    // 일괄 조절 중에도 다른 행이 사라지거나 두 판독값이 어긋나면 추가 입력을 막는다.
+    private int checkedRow(List<AccessibilityNodeInfo> rows, int idx) {
+        if (rows.size() != 4 || idx < 0 || idx >= 4) {
+            heatDiagnostic = "표시 행 " + rows.size();
+            return -1;
+        }
+        int current = -1;
+        for (int i = 0; i < 4; i++) {
+            int value = heatValue(rows.get(i), i);
+            if (value < 0) return -1;
+            if (i == idx) current = value;
+        }
+        heatDiagnostic = "";
+        return current;
+    }
+
     private int heatAt(int idx) {
         for (int attempt = 0; attempt < 4 && !stopRequested; attempt++) {
             if (attempt > 0) sleep(150);
-            List<AccessibilityNodeInfo> rows = heatRows();
-            if (rows.size() != 4) continue;
-            int value = heatValue(rows.get(idx), idx);
-            if (value >= 0) {
-                heatDiagnostic = "";
-                return value;
-            }
+            int value = checkedRow(heatRows(), idx);
+            if (value >= 0) return value;
         }
         return -1;
     }
@@ -1646,7 +1661,7 @@ public class MacroService extends AccessibilityService {
     /** 줄이기/늘리기 버튼 한 번. 버튼이 없거나 눌리지 않는 상태(한계)면 false. */
     private boolean heatPress(int idx, boolean up, boolean batch, int before) {
         List<AccessibilityNodeInfo> rows = heatRows();
-        if (rows.size() != 4 || heatValue(rows.get(idx), idx) != before) return false;
+        if (checkedRow(rows, idx) != before) return false;
         List<AccessibilityNodeInfo> bs =
                 rows.get(idx).findAccessibilityNodeInfosByViewId(up ? ID_TEMP_INC : ID_TEMP_DEC);
         if (bs == null || bs.size() != 1 || !batchMatches(batch)) return false;
@@ -1776,6 +1791,9 @@ public class MacroService extends AccessibilityService {
         }
         log("온열 " + heatStr(before) + " → " + heatStr(want));
         if (java.util.Arrays.equals(before, want)) {
+            sleep(pick(500, 350, 250));
+            if (stopRequested || !java.util.Arrays.equals(heatReadAll(), want) || alerts != netAlerts)
+                return heatFailure("기존 설정 재확인 실패");
             return closeHeatSheet() && alerts == netAlerts && !stopRequested
                     ? Result.skip("이미 설정됨 " + heatStr(want))
                     : Result.fail("온도 창 닫힘 확인 실패");
@@ -1798,12 +1816,13 @@ public class MacroService extends AccessibilityService {
 
     private Result commitHeat(int mode, int alerts, boolean batch, int[] want) {
         sleep(pick(500, 350, 250));
+        if (!java.util.Arrays.equals(want, heatReadAll()))
+            return heatFailure("완료 직전 온도 불일치");
         AccessibilityNodeInfo done = findById(ID_SHEET_DONE);
         if (done == null
                 || !done.isVisibleToUser()
                 || !done.isEnabled()
                 || !batchMatches(batch)
-                || !java.util.Arrays.equals(want, heatReadAll())
                 || alerts != netAlerts
                 || stopRequested
                 || !done.performAction(AccessibilityNodeInfo.ACTION_CLICK))
