@@ -3,8 +3,8 @@ import batch_test as queue
 import heat_test as heat
 import tempfile, subprocess
 from pathlib import Path
-s=queue.code.replace('int speed=1,selSpine,selAbd;', '''int speed=1,count=10;
- Set<Integer> selSpine=Set.of(6,7,8),selAbd=Set.of(8,9,10);
+s=queue.code.replace('int speed=1,selSpine,selAbd;', '''static boolean all; int speed=2,count=10;
+ Set<Integer> selSpine=all?Set.of(1,2,3,4,5,6,7,8,9,10):Set.of(6,7,8),selAbd=all?selSpine:Set.of(8,9,10);
  boolean modified(int d){return false;}''')
 s=s.replace('List<Integer> devicesFor(Config c,int m){return List.of(1,2,3);}',queue.part("private List<Integer> devicesFor","private static String modeTitle"))
 s=s[:s.index('Result doDevice(')]+"""
@@ -12,7 +12,7 @@ Map<Integer,HeatTest> beds=new TreeMap<>();
 Result doDevice(Config c,int mode,String name,boolean rel,int d){
  trace+=d+",";
  HeatTest bed=beds.get(d);
- if(mode!=13 || bed==null)throw new AssertionError("wrong target "+d);
+ if(mode<11 || mode>14 || bed==null)throw new AssertionError("wrong target "+d);
  HeatTest.Result result=bed.setHeat(null,mode);
  return result.k==1?Result.ok("saved"):result.k==0?Result.skip("same"):Result.fail("read").noRetry();
 }
@@ -43,6 +43,32 @@ void twice(String fault){
   System.out.println(fault+" #"+round+" "+trace+" "+counts);
  }
 }
+void video(){
+ Config.all=true;
+ int[] at={1,1,1,1,1,5,2,2,3,2}, temps={40,34,34,35,32,38,38,38,38,38};
+ for(int d=1;d<=10;d++){
+  HeatTest h=new HeatTest();h.speed=2;h.stored=new int[]{50,50,50,50};
+  h.actual=temps[d-1];h.lagAt=at[d-1];h.fault=d%2==0?"slow":"cache";
+  beds.put(d,h);
+ }
+ int[][] goals={{44,44,44,37},{44,44,44,50},{50,50,50,50},{0,0,0,0}};
+ int step=0;
+ for(int mode:List.of(12,14,13,11)){
+  for(int round=1;round<=2;round++){
+   trace="";
+   String report=runAll(mode);
+   check(trace.equals("1,2,3,4,5,6,7,8,9,10,"),trace);
+   check(report.contains(round==1?"성공 10 · 건너뜀 0 · 실패 0":"성공 0 · 건너뜀 10 · 실패 0"),report);
+   for(HeatTest h:beds.values()){
+    check(Arrays.equals(h.stored,goals[step]) && Arrays.equals(h.v,h.stored)
+      && !h.sheet && h.commits==step+1 && h.opens==step*3+round+1,"storage "+mode);
+    if(mode==12)check(h.order.equals("3".repeat(13)+"2".repeat(6)+"1".repeat(6)+"0".repeat(6)),h.order);
+   }
+   System.out.println("10 beds mode "+mode+" round "+round+" verified "+Arrays.toString(goals[step]));
+  }
+  step++;
+ }
+}
 public static void main(String[] args){
  for(String f:List.of("normal","missing","conflict","loading","mixed"))new MacroService().twice(f);
  HeatTest h=new HeatTest();h.fault="during";
@@ -51,6 +77,7 @@ public static void main(String[] args){
  check(stale.setHeat(null,13).k==-1 && stale.presses==0 && stale.commits==0,"stale skip");
  HeatTest malformed=new HeatTest();malformed.v=new int[]{44,44,44,44};malformed.fault="malformed";
  check(malformed.setHeat(null,13).k==-1 && malformed.presses==0 && malformed.commits==0,"duplicate slash");
+ new MacroService().video();
  System.out.println(checks+" replay checks passed");
 }
 }
