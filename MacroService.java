@@ -1184,10 +1184,20 @@ public class MacroService extends AccessibilityService {
         if (mode == MODE_CHECK) return checkDevice(c);
         if (mode == MODE_STOP_ABD) return stopAbdomen(c);
         if (isHeatMode(mode)) {
+            if (!heatDeviceMatches(c.deviceName(dev)))
+                return Result.fail("온열 대상 기기 이름 확인 실패").noRetry();
             Result heat = setHeat(c, mode);
             return heat.kind == Result.FAIL ? heat.noRetry() : heat;
         }
         return runWithSpeed(c, dev);
+    }
+
+    private boolean heatDeviceMatches(String name) {
+        return waitFor(() -> {
+            AccessibilityNodeInfo title = findById("kr.co.ceragem.iot:id/screen_widget_01");
+            if (title == null || !title.isVisibleToUser() || title.getText() == null) return null;
+            return name.equals(title.getText().toString().trim()) ? title : null;
+        }, 2500) != null;
     }
 
     private Result checkPower(int mode) {
@@ -1632,7 +1642,7 @@ public class MacroService extends AccessibilityService {
     }
 
     // 일괄 조절 중에도 다른 행이 사라지거나 두 판독값이 어긋나면 추가 입력을 막는다.
-    private int checkedRow(List<AccessibilityNodeInfo> rows, int idx) {
+    private int checkedRow(List<AccessibilityNodeInfo> rows, int idx, int[] expected) {
         if (rows.size() != 4 || idx < 0 || idx >= 4) {
             heatDiagnostic = "표시 행 " + rows.size();
             return -1;
@@ -1642,36 +1652,40 @@ public class MacroService extends AccessibilityService {
             int value = heatValue(rows.get(i), i);
             if (value < 0) return -1;
             if (i == idx) current = value;
+            else if (expected != null && value != expected[i]) {
+                heatDiagnostic = (i + 1) + "칸 동시 변경 " + expected[i] + " → " + value;
+                return -1;
+            }
         }
         heatDiagnostic = "";
         return current;
     }
 
-    private int heatAt(int idx) {
+    private int heatAt(int idx, int[] expected) {
         for (int attempt = 0; attempt < 11 && !stopRequested; attempt++) {
             if (attempt > 0) sleep(150);
             if (stopRequested) return -1;
-            int value = checkedRow(heatRows(), idx);
+            int value = checkedRow(heatRows(), idx, expected);
             if (value >= 0) return value;
         }
         return -1;
     }
 
     /** 값이 before에서 바뀔 때까지 최대 ms 기다린다. 마지막으로 읽은 값. */
-    private int heatWaitChange(int idx, int before, long ms) {
+    private int heatWaitChange(int idx, int before, long ms, int[] expected) {
         long end = System.currentTimeMillis() + ms;
-        int v = heatAt(idx);
+        int v = heatAt(idx, expected);
         while (v == before && System.currentTimeMillis() < end && !stopRequested) {
             sleep(speed >= 2 ? 100 : 200);
-            v = heatAt(idx);
+            v = heatAt(idx, expected);
         }
         return v;
     }
 
     /** 줄이기/늘리기 버튼 한 번. 버튼이 없거나 눌리지 않는 상태(한계)면 false. */
-    private boolean heatPress(int idx, boolean up, boolean batch, int before) {
+    private boolean heatPress(int idx, boolean up, boolean batch, int before, int[] expected) {
         List<AccessibilityNodeInfo> rows = heatRows();
-        if (checkedRow(rows, idx) != before) return false;
+        if (checkedRow(rows, idx, expected) != before) return false;
         List<AccessibilityNodeInfo> bs =
                 rows.get(idx).findAccessibilityNodeInfosByViewId(up ? ID_TEMP_INC : ID_TEMP_DEC);
         if (bs == null || bs.size() != 1 || !batchMatches(batch)) return false;
@@ -1682,12 +1696,13 @@ public class MacroService extends AccessibilityService {
                 && b.performAction(AccessibilityNodeInfo.ACTION_CLICK);
     }
 
-    private boolean heatDrive(int idx, int target, boolean batch) {
-        int cur = heatAt(idx);
+    private boolean heatDrive(int idx, int target, boolean batch, int[] expected) {
+        int cur = heatAt(idx, expected);
+        if (expected != null && cur != expected[idx]) return false;
         for (int i = 0; i < 51 && cur >= 0 && !stopRequested; i++) {
             if (cur == target) return true;
-            if (!heatPress(idx, target > cur, batch, cur)) return false;
-            int next = heatWaitChange(idx, cur, pick(1800, 1500, 1200));
+            if (!heatPress(idx, target > cur, batch, cur, expected)) return false;
+            int next = heatWaitChange(idx, cur, pick(1800, 1500, 1200), expected);
             if (next < 0
                     || next == cur
                     || (target > cur ? next < cur || next > target : next > cur || next < target))
@@ -1816,10 +1831,13 @@ public class MacroService extends AccessibilityService {
         boolean batch = heatUsesBatch(mode);
         if (stopRequested || !heatSetBatch(batch) || !batchMatches(batch) || alerts != netAlerts)
             return heatFailure("일괄 설정 확인 실패");
+        // 개별 조절에서는 선택한 행 이외의 설정이 유지돼야 한다.
+        int[] expected = batch ? null : before.clone();
         for (int i = 3; i >= 0; i--) {
             if (mode == MODE_HEAT_ABD && i != 3) continue;
             if (batch && before[i] == want[i]) continue;
-            if (!heatDrive(i, want[i], batch)) return heatFailure((i + 1) + "번째 온도 조절 실패");
+            if (!heatDrive(i, want[i], batch, expected)) return heatFailure((i + 1) + "번째 온도 조절 실패");
+            if (expected != null) expected[i] = want[i];
             if (batch && java.util.Arrays.equals(want, heatReadAll())) break;
         }
         return commitHeat(mode, alerts, batch, want);
