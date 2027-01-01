@@ -1600,7 +1600,9 @@ public class MacroService extends AccessibilityService {
         int slider = sliderSetting(bar, false);
         if (shown >= 0 && slider >= 0 && shown != slider) {
             // 이전 슬라이더 값이 남았을 수 있다. 새 트리로 다시 판독할 때까지 입력 금지.
-            sliderSetting(bar, true);
+            int refreshed = sliderSetting(bar, true);
+            log("온열 " + (idx + 1) + "칸 설정=" + shown + " 슬라이더=" + slider
+                    + " 새로 읽음=" + refreshed + " · 네 칸 재확인 대기");
         }
         if (shown >= 0 && shown == slider) return shown;
         heatDiagnostic = (idx + 1) + "칸 표시=" + text.replaceAll("[^0-9 /℃°COF꺼짐.]", "?")
@@ -1690,6 +1692,7 @@ public class MacroService extends AccessibilityService {
                     || next == cur
                     || (target > cur ? next < cur || next > target : next > cur || next < target))
                 return false;
+            log("온열 " + (idx + 1) + "칸 설정·슬라이더 일치 " + cur + " → " + next + " 목표 " + target);
             cur = next;
         }
         return false;
@@ -1847,6 +1850,12 @@ public class MacroService extends AccessibilityService {
         int[] saved = heatReadAll();
         log("온열 재조회 " + heatStr(saved));
         if (!java.util.Arrays.equals(want, saved)) return heatFailure("저장값 불일치 " + heatStr(saved));
+        // 창을 열자마자 이전 편집값이 남아 있다가 기기 응답으로 교체되는 경우를 확인한다.
+        sleep(pick(850, 650, 500));
+        if (stopRequested || alerts != netAlerts) return heatFailure("저장 재확인 중 중지 또는 통신 이상");
+        int[] stable = heatReadAll();
+        log("온열 저장 재확인 " + heatStr(stable));
+        if (!java.util.Arrays.equals(want, stable)) return heatFailure("저장 재확인 불일치 " + heatStr(stable));
         if (!closeHeatSheet() || alerts != netAlerts || stopRequested)
             return Result.fail("재조회 종료 확인 실패");
         return Result.ok(modeLabel(mode) + " 앱 설정 재확인 " + heatStr(saved) + "℃");
