@@ -137,9 +137,9 @@ AccessibilityNodeInfo waitFor(java.util.function.Supplier<AccessibilityNodeInfo>
 boolean performGlobalAction(int id){if(fault.equals("exit09"))return false;sheet=false;if(fault.equals("reopen") && reentries==commits)prior=null;return true;}
 void sleep(long ms){
  clock+=ms;
- if(sheet && prior!=null && fault.equals("delay") && clock-writeAt>=1300)v=stored.clone();
- if(sheet && prior!=null && fault.equals("delay8") && clock-writeAt>=8000)v=stored.clone();
- if(sheet && prior!=null && fault.equals("late") && clock-writeAt>=4700)v=stored.clone();
+ if(sheet && prior!=null && fault.equals("delay") && clock-writeAt>=1300){v=stored.clone();prior=null;}
+ if(sheet && prior!=null && fault.equals("delay8") && clock-writeAt>=8000){v=stored.clone();prior=null;}
+ if(sheet && prior!=null && fault.equals("late") && clock-writeAt>=4700){v=stored.clone();prior=null;}
 }
 void log(String s){}
 void showModePages(){}
