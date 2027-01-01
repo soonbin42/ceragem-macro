@@ -1596,6 +1596,16 @@ public class MacroService extends AccessibilityService {
         return found;
     }
 
+    private boolean confirmHeatText(AccessibilityNodeInfo field, int shown) {
+        if (field == null || !field.refresh() || !field.isVisibleToUser()
+                || !ID_TEMP_TEXT.equals(field.getViewIdResourceName())) return false;
+        CharSequence raw = field.getText();
+        if (raw == null) return false;
+        String text = raw.toString().replace('\u00a0',' ').replace('\u202f',' ').trim();
+        int slash = text.indexOf('/');
+        return slash == text.lastIndexOf('/') && heatToken(text.substring(slash + 1)) == shown;
+    }
+
     private int heatValue(AccessibilityNodeInfo row, int idx) {
         AccessibilityNodeInfo field = heatChild(row, ID_TEMP_TEXT);
         CharSequence raw = field == null ? null : field.getText();
@@ -1609,10 +1619,15 @@ public class MacroService extends AccessibilityService {
         AccessibilityNodeInfo bar = heatChild(row, HEAT_BAR);
         int slider = sliderSetting(bar, false);
         if (shown >= 0 && slider >= 0 && shown != slider) {
-            // 이전 슬라이더 값이 남았을 수 있다. 새 트리로 다시 판독할 때까지 입력 금지.
+            // 갱신값은 해당 노드에만 반영될 수 있으므로 같은 행의 새 표시와 즉시 대조한다.
             int refreshed = sliderSetting(bar, true);
+            boolean confirmed = refreshed == shown && confirmHeatText(field, shown);
             log("온열 " + (idx + 1) + "칸 설정=" + shown + " 슬라이더=" + slider
-                    + " 새로 읽음=" + refreshed + " · 네 칸 재확인 대기");
+                    + " 새로 읽음=" + refreshed + (confirmed ? " · 갱신 일치" : " · 재확인 대기"));
+            if (confirmed) return shown;
+            heatDiagnostic = (idx + 1) + "칸 설정=" + shown + ", 기존 슬라이더=" + slider
+                    + ", 갱신=" + refreshed + ", 표시 재확인 실패";
+            return -1;
         }
         if (shown >= 0 && shown == slider) return shown;
         heatDiagnostic = (idx + 1) + "칸 표시=" + text.replaceAll("[^0-9 /℃°COF꺼짐.]", "?")
