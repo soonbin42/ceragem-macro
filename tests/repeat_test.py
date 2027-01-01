@@ -97,13 +97,13 @@ void cycles(){
  }
  System.out.println("10 cycles x 10 beds: 100 unchanged, 100 high, 100 restored");
 }
-void field267(){
+void field267(String fault){
  Config.all=true;
  int[] actual={40,38,38,39,37,40,40,38,39,43};
  int[][] goals={{44,44,44,37},{44,44,44,50},{50,50,50,50},{0,0,0,0}};
  for(int d=1;d<=10;d++){
   HeatTest h=new HeatTest();h.stored=new int[]{50,50,50,50};
-  h.actual=actual[d-1];h.lagAt=999999;h.fault="field267";h.speed=2;
+  h.actual=actual[d-1];h.lagAt=999999;h.fault=fault;h.speed=2;
   beds.put(d,h);
  }
  int step=0;
@@ -117,15 +117,15 @@ void field267(){
    check(report.contains("성공 10 · 건너뜀 0 · 실패 0"),report);
    step++;
    for(HeatTest h:beds.values()){
-    check(h.refreshedThumbs>0 && Arrays.equals(h.stored,goals[i])
-      && Arrays.equals(h.v,h.stored) && h.commits==step && h.opens==step*2 && !h.sheet,
+    check((fault.equals("reopen")?h.reentries==step:h.refreshedThumbs>0) && Arrays.equals(h.stored,goals[i])
+      && Arrays.equals(h.v,h.stored) && h.commits==step && h.opens==step*(fault.equals("reopen")?3:2) && !h.sheet,
       "device storage "+step);
     if(mode==14)check(h.order.equals("3".repeat(13)),"abdomen only");
    }
    i++;
   }
  }
- System.out.println("field267: 4 modes x 10 devices x 10 cycles, 400 saves verified");
+ System.out.println(fault+": 4 modes x 10 devices x 10 cycles, 400 saves verified");
 }
 public static void main(String[] args){
  for(String f:List.of("normal","missing","conflict","loading","mixed"))new MacroService().twice(f);
@@ -137,7 +137,8 @@ public static void main(String[] args){
  check(malformed.setHeat(null,13).k==-1 && malformed.presses==0 && malformed.commits==0,"duplicate slash");
  new MacroService().video();
  new MacroService().cycles();
- new MacroService().field267();
+ new MacroService().field267("field267");
+ new MacroService().field267("reopen");
  System.out.println(checks+" replay checks passed");
 }
 }
