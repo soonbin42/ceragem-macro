@@ -219,8 +219,8 @@ public class MacroService extends AccessibilityService {
     protected boolean onKeyEvent(KeyEvent event) {
         if (running && event.getKeyCode() == KeyEvent.KEYCODE_VOLUME_DOWN) {
             if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
-                long now = System.currentTimeMillis();
-                if (now - lastVolDown < 1500) {
+                long now = android.os.SystemClock.elapsedRealtime();
+                if (lastVolDown > 0 && now - lastVolDown < 1500) {
                     stopRequested = true;
                     toast("중지합니다 — 지금 기기까지만 하고 멈춰요");
                 } else {
@@ -346,7 +346,7 @@ public class MacroService extends AccessibilityService {
         final List<Integer> devices;
         final List<Integer> queue;
         final java.util.Map<Integer, Integer> expectedBefore;
-        long t0 = System.currentTimeMillis();
+        long t0 = android.os.SystemClock.elapsedRealtime();
         // 점검: 점검 전에 일괄조작이 알고 있던 상태 / 점검으로 알게 된 실제 상태
         final java.util.Map<Integer, Integer> actualNow = new java.util.TreeMap<>();
         final List<Integer> doneDevices = new ArrayList<>(); // 실패하지 않은 기기(기준 선택 갱신용)
@@ -464,7 +464,9 @@ public class MacroService extends AccessibilityService {
                 }
 
                 if (attempt == 1) {
-                    if (r.kind == Result.FAIL) {
+                    if (r.heatPending != null || r.returnWarning) {
+                        logResult(name, r);
+                    } else if (r.kind == Result.FAIL) {
                         log("❌ 재시도도 실패: " + r.msg);
                         snapshot(name + " 재시도 실패 직후");
                     } else {
@@ -561,7 +563,7 @@ public class MacroService extends AccessibilityService {
 
         private String summary() {
             String when = new SimpleDateFormat("M월 d일 HH:mm", Locale.KOREA).format(new Date());
-            long secs = (System.currentTimeMillis() - t0 + 500) / 1000;
+            long secs = (android.os.SystemClock.elapsedRealtime() - t0 + 500) / 1000;
             String[] sp = {"안정", "보통", "빠름"};
             String netNote =
                     netAlerts > 0
@@ -660,7 +662,7 @@ public class MacroService extends AccessibilityService {
         ps.plan = new ApplyPlan();
         ps.plan.startPg.addAll(c.pagesFor(dev));
         ps.onPressed = true;
-        if (on.kind == Result.OK) ps.onAt = System.currentTimeMillis(); // 실제로 전원을 누른 경우만
+        if (on.kind == Result.OK) ps.onAt = android.os.SystemClock.elapsedRealtime(); // 실제로 전원을 누른 경우만
         pendingRun.put(dev, ps);
         return 2;
     }
@@ -856,7 +858,7 @@ public class MacroService extends AccessibilityService {
     /** 방금 켠 기기면, 켠 지 minMs가 지날 때까지 기다린다 (다른 기기를 켜고 오는 동안 지난 시간은 포함). */
     private void waitReadyAfterOn(ApplyState s, long minMs) {
         if (s.onAt <= 0) return;
-        long wait = s.onAt + minMs - System.currentTimeMillis();
+        long wait = s.onAt + minMs - android.os.SystemClock.elapsedRealtime();
         if (wait <= 0) return;
         log("전원을 켠 지 얼마 안 돼 " + (wait / 1000 + 1) + "초 더 기다림 (켠 직후엔 ▶가 먹지 않음)");
         for (long w = 0; w < wait && !stopRequested; w += 250) sleep(250);
@@ -960,6 +962,10 @@ public class MacroService extends AccessibilityService {
             if (total == 0) {
                 r = Result.skip(s.plan.gated ? "고른 단계로는 할 수 없음 — 수정됨으로 남김" : "바뀐 부분 없음");
                 r.keepModified = s.plan.gated;
+            } else if (!s.failed && s.doneSteps < total) {
+                r = Result.fail((stopRequested ? "중지됨" : "적용 미완료")
+                        + " (" + s.doneSteps + "/" + total + ") " + s.msg).noRetry();
+                r.keepModified = true;
             } else if (s.failed) {
                 r = Result.fail(s.msg.toString());
                 r.noRetry();
@@ -968,7 +974,7 @@ public class MacroService extends AccessibilityService {
             } else {
                 r = s.anyOk ? Result.ok(s.msg.toString()) : Result.skip(s.msg.toString());
                 r.keepModified =
-                        s.plan.gated || s.doneSteps < total; // 중간에 멈췄거나 못 한 단계가 있으면 '수정됨'으로 남김
+                        s.plan.gated; // 중간에 멈췄거나 못 한 단계가 있으면 '수정됨'으로 남김
             }
             out.put(d, r);
         }
@@ -1028,7 +1034,7 @@ public class MacroService extends AccessibilityService {
             if (r.deferred) return true;
             if (r.kind != Result.FAIL) s.onPressed = true;
             if (r.kind == Result.OK)
-                s.onAt = System.currentTimeMillis(); // 실제로 전원을 누른 경우만 (이미 켜져 있으면 기다릴 필요 없음)
+                s.onAt = android.os.SystemClock.elapsedRealtime(); // 실제로 전원을 누른 경우만 (이미 켜져 있으면 기다릴 필요 없음)
         } else if (m == MODE_RUN) {
             r = runStartLadder(c, s, dev, name, rel);
             if (r.deferred) return true;
@@ -1063,7 +1069,7 @@ public class MacroService extends AccessibilityService {
             Config.updateStatus(this, dev, r.setBits, r.clearBits);
         if (s.msg.length() > 0) s.msg.append(" → ");
         s.msg.append(label).append(": ").append(r.msg);
-        if (m == MODE_OFF && r.kind == Result.OK) s.offAt = System.currentTimeMillis();
+        if (m == MODE_OFF && r.kind == Result.OK) s.offAt = android.os.SystemClock.elapsedRealtime();
         if (r.kind == Result.FAIL) {
             s.failed = true;
             if (r.noRetry) s.noRetry = true;
@@ -1082,7 +1088,7 @@ public class MacroService extends AccessibilityService {
     /** 끈 지 10초가 안 지났으면 기다린다 (끈 직후에 켜기를 누르면 먹지 않음). */
     private void waitOffGap(ApplyState s) {
         if (s.offAt <= 0) return;
-        long wait = s.offAt + 10500 - System.currentTimeMillis();
+        long wait = s.offAt + 10500 - android.os.SystemClock.elapsedRealtime();
         if (wait <= 0) return;
         log("전원을 끈 지 10초가 안 지나 " + (wait / 1000 + 1) + "초 기다림");
         for (long w = 0; w < wait && !stopRequested; w += 250) sleep(250);
@@ -1200,6 +1206,11 @@ public class MacroService extends AccessibilityService {
     }
 
     private Result controlDevice(Config c, int mode, int dev) {
+        AccessibilityNodeInfo title = findById("kr.co.ceragem.iot:id/screen_widget_01");
+        if (title != null && title.isVisibleToUser() && title.getText() != null
+                && !title.getText().toString().trim().isEmpty()
+                && !c.deviceName(dev).equals(title.getText().toString().trim()))
+            return Result.fail("선택 기기와 열린 화면의 이름이 다름").noRetry();
         if (mode == MODE_ON) return powerOn(c);
         if (mode == MODE_OFF) return powerOff();
         Result blocked = checkPower(mode);
@@ -1412,6 +1423,7 @@ public class MacroService extends AccessibilityService {
         if (btn == null) return Result.fail("모드 버튼을 찾지 못함");
         if ((!no.isEmpty() && no.equals(norm(btn.getText()))) || isModeCentered(target)) {
             String spMsg = applySpeed(c);
+            if (spMsg.contains("실패") || spMsg.contains("못")) return Result.fail(spMsg).noRetry();
             String base = "이미 " + target + (no.isEmpty() ? "" : " (모드 " + no + ")");
             return spMsg.startsWith("속도 ") && !spMsg.contains("이미") && !spMsg.contains("못")
                     ? Result.ok(base + " / " + spMsg)
@@ -1425,6 +1437,7 @@ public class MacroService extends AccessibilityService {
     }
 
     private Result openSpineSheet(AccessibilityNodeInfo btn) {
+        if (stopRequested || !btn.isEnabled()) return Result.fail("모드 선택 중단").noRetry();
         if (!btn.performAction(AccessibilityNodeInfo.ACTION_CLICK) && !clickNode(btn)) {
             return Result.fail("모드 버튼을 누르지 못함");
         }
@@ -1454,7 +1467,7 @@ public class MacroService extends AccessibilityService {
 
         // '자동 모드' 탭이 선택돼 있지 않으면 누른다(선택된 탭은 누를 수 없는 상태로 나옴)
         AccessibilityNodeInfo autoTab = visibleDesc("자동 모드");
-        if (autoTab != null && autoTab.isClickable()) {
+        if (!stopRequested && autoTab != null && autoTab.isEnabled() && autoTab.isClickable()) {
             autoTab.performAction(AccessibilityNodeInfo.ACTION_CLICK);
             sleep(pick(800, 500, 350));
         }
@@ -1473,7 +1486,7 @@ public class MacroService extends AccessibilityService {
         // 줄 전체(누를 수 있는 부모)를 누른다. 오른쪽 ＋ 버튼은 누르지 않는다.
         AccessibilityNodeInfo row = item.getParent();
         boolean picked =
-                row != null
+                !stopRequested && row != null && row.isEnabled()
                         && row.isClickable()
                         && row.performAction(AccessibilityNodeInfo.ACTION_CLICK);
         if (!picked) picked = clickNode(item);
@@ -1485,7 +1498,8 @@ public class MacroService extends AccessibilityService {
     private Result confirmSpineMode(Config c, String target, String no, String shortName) {
         AccessibilityNodeInfo doneBtn = findById(ID_SHEET_DONE);
         if (doneBtn == null) doneBtn = visibleTextContaining("완료");
-        if (doneBtn != null) {
+        if (stopRequested) return Result.fail("중지됨").noRetry();
+        if (doneBtn != null && doneBtn.isEnabled() && doneBtn.isVisibleToUser()) {
             if (!doneBtn.performAction(AccessibilityNodeInfo.ACTION_CLICK)) clickNode(doneBtn);
         } else {
             log("완료 버튼을 찾지 못함");
@@ -1505,6 +1519,7 @@ public class MacroService extends AccessibilityService {
         if (done != null) {
             // 모드를 바꾸면 속도가 '정속'으로 돌아가므로, 설정한 속도로 다시 맞춘다
             String spMsg = applySpeed(c);
+            if (spMsg.contains("실패") || spMsg.contains("못")) return Result.fail(spMsg).noRetry();
             return Result.ok(target + "로 변경" + (spMsg.isEmpty() ? "" : " / " + spMsg));
         }
         issues++;
@@ -1718,9 +1733,9 @@ public class MacroService extends AccessibilityService {
 
     /** 값이 before에서 바뀔 때까지 최대 ms 기다린다. 마지막으로 읽은 값. */
     private int heatWaitChange(int idx, int before, long ms, int[] expected) {
-        long end = System.currentTimeMillis() + ms;
+        long end = android.os.SystemClock.elapsedRealtime() + ms;
         int v = heatAt(idx, expected);
-        while (v == before && System.currentTimeMillis() < end && !stopRequested) {
+        while (v == before && android.os.SystemClock.elapsedRealtime() < end && !stopRequested) {
             sleep(speed >= 2 ? 100 : 200);
             v = heatAt(idx, expected);
         }
@@ -1805,7 +1820,7 @@ public class MacroService extends AccessibilityService {
     /** 온도 창을 연 채 실패했을 때: 완료는 누르지 않고 닫는다. */
     private boolean closeHeatSheet() {
         if (!stopRequested && findById(ID_TEMP_LIST) == null) return heatDetail() != null;
-        if (stopRequested
+        if (stopRequested || targetRoot() == null
                 || findById(ID_TEMP_LIST) == null
                 || !performGlobalAction(GLOBAL_ACTION_BACK)) return false;
         return heatDetail() != null;
@@ -2167,10 +2182,10 @@ public class MacroService extends AccessibilityService {
                 ct0 = centeredPageTexts();
                 // 앞 페이지(척추)의 '스캔 대기·척추 스캔중'이 비쳐 보이는 동안은 이 페이지의 진짜 상태가 아니다.
                 // 진짜 글자로 바뀔 때까지 잠깐만 기다린다.
-                long tw = System.currentTimeMillis();
+                long tw = android.os.SystemClock.elapsedRealtime();
                 long lim = 2500;
                 while (!stopRequested
-                        && System.currentTimeMillis() - tw < lim
+                        && android.os.SystemClock.elapsedRealtime() - tw < lim
                         && (!ct0[0].trim().equals(want) || isScanMirror(ct0[1]))) {
                     sleep(150);
                     ct0 = centeredPageTexts();
@@ -2189,7 +2204,8 @@ public class MacroService extends AccessibilityService {
             if (want.isEmpty()
                     || !ct[0].trim().equals(want)
                     || cst.isEmpty()
-                    || (target == 1 && abdomen)
+                    || (target == 1 && (abdomen || norm(want).toUpperCase(Locale.ROOT).contains("LED")
+                            || norm(want).contains("생리통")))
                     || (target == 2 && (!abdomen || isScanMirror(ct[1])))) {
                 failed.add(target + "번 페이지 이름 또는 상태 확인 실패");
                 return;
@@ -2494,8 +2510,8 @@ public class MacroService extends AccessibilityService {
 
     /** '네트워크 알림 — 네트워크 상태를 확인해주세요' 창이 떠 있으면 확인을 눌러 닫는다. 닫았으면 true. */
     private boolean dismissNetworkAlert() {
-        long now = System.currentTimeMillis();
-        if (now - lastNetAlert < 700) return false; // 너무 자주 검사하지 않음
+        long now = android.os.SystemClock.elapsedRealtime();
+        if (lastNetAlert > 0 && now - lastNetAlert < 700) return false; // 너무 자주 검사하지 않음
         AccessibilityNodeInfo msg = textContaining("네트워크 상태를 확인");
         if (msg == null) return false;
         lastNetAlert = now;
@@ -2675,8 +2691,8 @@ public class MacroService extends AccessibilityService {
 
     /** 목록의 그 기기 카드 글자에서 '연결안됨'이 사라지면 그 카드를, ms 안에 안 사라지면 null. */
     private AccessibilityNodeInfo waitCardNetUp(String name, long ms) {
-        long t0 = System.currentTimeMillis();
-        while (!stopRequested && System.currentTimeMillis() - t0 < ms) {
+        long t0 = android.os.SystemClock.elapsedRealtime();
+        while (!stopRequested && android.os.SystemClock.elapsedRealtime() - t0 < ms) {
             sleep(500);
             AccessibilityNodeInfo t = findExactText(name);
             if (t != null && t.isVisibleToUser()) {
@@ -2724,7 +2740,8 @@ public class MacroService extends AccessibilityService {
     private AccessibilityNodeInfo searchCards(Config c, String name, String head) {
         boolean forward = true;
         String previous = "";
-        for (int i = 0; i < 24 && !stopRequested; i++) {
+        int span = Math.max(12, c.count + 1);
+        for (int i = 0; i < span * 2 && !stopRequested; i++) {
             if (!isListScreen(c) && waitFor(() -> isListScreen(c) ? targetRoot() : null, 1800) == null) return null;
             AccessibilityNodeInfo t = findExactText(name);
             if (t != null && t.isVisibleToUser()) {
@@ -2734,7 +2751,7 @@ public class MacroService extends AccessibilityService {
                 return again != null && again.isVisibleToUser() ? containerOf(again) : null;
             }
             String visible = visibleDevices(head);
-            if (visible.equals(previous) || i == 12) {
+            if (visible.equals(previous) || i == span) {
                 if (!forward && visible.equals(previous)) break;
                 forward = false;
             }
@@ -2743,7 +2760,7 @@ public class MacroService extends AccessibilityService {
             sleep(pick(900, 700, 450));
         }
         AccessibilityNodeInfo t = findExactText(name);
-        return t == null || !t.isVisibleToUser() ? null : containerOf(t);
+        return stopRequested || !isListScreen(c) || t == null || !t.isVisibleToUser() ? null : containerOf(t);
     }
 
     /** 기기 화면에서 뒤로 가서 목록이 다시 보이면 true. */
@@ -2890,8 +2907,8 @@ public class MacroService extends AccessibilityService {
     /** 전원 끄기 확인 창이 뜨면 확인 쪽 버튼을 누른다. */
     private void confirmDialogIfAny() {
         String[] labels = {"전원 끄기", "끄기", "확인", "예", "네"};
-        long end = System.currentTimeMillis() + pick(2000, 1500, 1200);
-        while (System.currentTimeMillis() < end && !stopRequested) {
+        long end = android.os.SystemClock.elapsedRealtime() + pick(2000, 1500, 1200);
+        while (android.os.SystemClock.elapsedRealtime() < end && !stopRequested) {
             for (String l : labels) {
                 AccessibilityNodeInfo n = visibleText(l);
                 if (n != null) {
@@ -3149,9 +3166,9 @@ public class MacroService extends AccessibilityService {
     // ---------------------------------------------------------------- 노드 도우미
 
     private AccessibilityNodeInfo waitFor(Finder f, long timeoutMs) {
-        long end = System.currentTimeMillis() + timeoutMs;
+        long end = android.os.SystemClock.elapsedRealtime() + timeoutMs;
         int extended = 0;
-        while (System.currentTimeMillis() < end && !stopRequested) {
+        while (android.os.SystemClock.elapsedRealtime() < end && !stopRequested) {
             // 세라젬 앱 통신이 불안정할 때 언제든 뜨는 '네트워크 알림' 창은 바로 닫고 계속 기다린다(연장은 3번까지)
             if (dismissNetworkAlert() && extended < 3) {
                 end += 3000;
@@ -3212,7 +3229,7 @@ public class MacroService extends AccessibilityService {
         if (found == null) return null;
         String want = norm(head);
         for (AccessibilityNodeInfo n : found) {
-            if (norm(n.getText()).startsWith(want)) return n;
+            if (n.isVisibleToUser() && norm(n.getText()).startsWith(want)) return n;
         }
         return null;
     }
@@ -3261,11 +3278,12 @@ public class MacroService extends AccessibilityService {
     }
 
     private boolean clickNode(AccessibilityNodeInfo n) {
-        if (stopRequested || n == null || !n.isVisibleToUser() || targetRoot() == null)
+        if (stopRequested || n == null || !n.isEnabled() || !n.isVisibleToUser() || targetRoot() == null)
             return false;
         AccessibilityNodeInfo cur = n;
         for (int i = 0; i < 6 && cur != null; i++) {
             if (cur.isClickable()) {
+                if (!cur.isEnabled() || stopRequested) return false;
                 if (cur.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true;
                 break;
             }
