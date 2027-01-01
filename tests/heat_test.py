@@ -25,6 +25,8 @@ int netAlerts,speed,opens,commits,presses;
 boolean stopRequested,sheet,batch;
 String fault="";
 int[] v={41,42,43,44};
+int[] stored;
+String order="";
 int reads, toggles, lagAt, actual, synced, lagReads;
  boolean behind(){return rowLag() && synced!=presses;}
  boolean rowLag(){return presses==lagAt && lagAt>0 && v[3]==50-lagAt;}
@@ -60,6 +62,7 @@ class AccessibilityNodeInfo {
  }
  String getContentDescription(){
   if(fault.equals("during") && id.equals("thumb") && row==0 && presses>0)return null;
+  if(id.equals("thumb") && fault.equals("rollback") && opens==2 && reads>4 && row==3)return "Value, 50";
   if(!id.equals("thumb")||fault.equals("missing"))return null;
   if(fault.equals("conflict")&&row==2)return "Value, 42";
   if(fieldSample && presses==0)return desc[row];
@@ -70,6 +73,7 @@ class AccessibilityNodeInfo {
   return sheet?List.of(new AccessibilityNodeInfo(key,row)):List.of();
  }
  String getText(){
+  if(fault.equals("rollback") && opens==2 && ++reads>4 && row==3)return "32 / 50 ℃";
   if(fault.equals("stale") && ++reads>4 && row==0)return "44 / 44 ℃";
   if(fault.equals("malformed"))return "44 / 42 / 44 ℃";
   if(fault.equals("loading") && reads++<4)return null;
@@ -79,14 +83,16 @@ class AccessibilityNodeInfo {
  boolean performAction(int action){
   if(id.equals(ID_TEMP_BTN)){
    sheet=true; opens++;
+   if(stored!=null)v=stored.clone();
    if(opens==2 && fault.equals("lost"))v[0]=32;
   }else if(id.equals(ID_TEMP_BATCH)){
    toggles++;if(!fault.equals("locked"))batch=!batch;
   }else if(id.equals(ID_SHEET_DONE)){
+   if(stored!=null){stored=v.clone();Arrays.fill(v,-1);}
    commits++; sheet=fault.equals("stuck");
    if(fault.equals("net"))netAlerts++;
   }else{
-   presses++;
+   order+=row; presses++;
    if(fault.equals("stop"))stopRequested=true;
    v[row]+=id.equals(ID_TEMP_INC)?1:-1;
    if(batch || fault.equals("leak"))Arrays.fill(v,v[row]);
@@ -145,6 +151,8 @@ public static void main(String[] args){
   }
   System.out.println(kind+" 10/10");
  }
+ HeatTest rollback=new HeatTest();rollback.fault="rollback";
+ check(rollback.setHeat(null,12).k==-1 && rollback.commits==1 && !rollback.sheet,"late rollback");
  System.out.println(count+" checks passed");
 }
 }
