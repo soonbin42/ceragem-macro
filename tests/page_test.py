@@ -8,7 +8,7 @@ def part(start,end):
 code = """
 import java.util.*;
 class Pages {
-""" + part('public static final int MODE_ON =','    /** 온열') + part('private static class ApplyPlan','private static class ApplyState') + part('private ApplyPlan planApply','private Result stepOnce') + part('private static class Result','    @Override') + part('private Result runPages','private boolean pressPlay') + part('private boolean isScanMirror','private String[] pageTexts') + part('private static String norm','private static String clean') + """
+""" + part('public static final int MODE_ON =','    /** 온열') + part('private static class ApplyPlan','private static final long READY_PLAIN_MS') + part('private java.util.Map<Integer, Result> runApplyBatch','private void applyPhase') + part('private ApplyPlan planApply','private Result stepOnce') + part('private static class Result','    @Override') + part('private Result runPages','private boolean pressPlay') + part('private boolean isScanMirror','private String[] pageTexts') + part('private static String norm','private static String clean') + """
 static class Config { static final int ST_SPINE=2, ST_ABD=4, ST_POWER=1; String playId="";
  Set<Integer> selSpine=new HashSet<>(), selAbd=new HashSet<>();
  int active;
@@ -18,6 +18,10 @@ static class Config { static final int ST_SPINE=2, ST_ABD=4, ST_POWER=1; String 
 static class AccessibilityNodeInfo {
  boolean isVisibleToUser(){return true;}
  boolean isEnabled(){return true;}
+}
+boolean applyOff=true,applyOn=true,applyRun=true,netRetryPass;
+void applyPhase(Config c,List<Integer> devices,Map<Integer,ApplyState> states,int phase,boolean[] rel){
+ ApplyState s=states.get(1);s.doneSteps++;s.anyOk=true;stopRequested=true;
 }
 String ID_PLAY="play";
 boolean stopRequested, stuck, disabled, noMove;
@@ -80,6 +84,10 @@ public static void main(String[] args) {
  test(r.kind==Result.FAIL && r.noRetry && r.clearBits==0);
  p.title[1]="LED";
  test(p.run("1,2",false,true).actual==-1);
+ for(String bad:List.of("생리통 치료도움(LED)","led","생리통 치료도움")){
+  Pages other=new Pages();other.title[0]=bad;
+  test(other.run("1",false,false).kind==Result.FAIL && other.clicks==0);
+ }
  Pages recovered=new Pages();recovered.title[1]="LED";recovered.recover=true;
  test(recovered.run("1,2",false,false).setBits==7 && recovered.clicks==2);
  System.out.println(count+" page checks passed");
@@ -99,10 +107,14 @@ public static void main(String[] args) {
   }
   test(!plan.gated && after==goal && (old!=goal || plan.steps.isEmpty()));
  }
+ Pages partial=new Pages();Config selected=new Config();selected.selAbd.add(1);
+ Result interrupted=partial.runApplyBatch(selected,List.of(1)).get(1);
+ test(interrupted.kind==Result.FAIL && interrupted.keepModified && interrupted.msg.contains("중지됨 (1/2)"));
  System.out.println(count+" plan checks passed");
 }
 }
 """
+code=code.replace("android.os.SystemClock.elapsedRealtime()", "(System.nanoTime()/1000000L)")
 with tempfile.TemporaryDirectory() as d:
     f=Path(d)/'Pages.java'
     f.write_text(code)
