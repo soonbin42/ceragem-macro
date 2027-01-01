@@ -7,14 +7,23 @@ s=queue.code.replace('int speed=1,selSpine,selAbd;', '''static boolean all; int 
  Set<Integer> selSpine=all?Set.of(1,2,3,4,5,6,7,8,9,10):Set.of(6,7,8),selAbd=all?selSpine:Set.of(8,9,10);
  boolean modified(int d){return false;}''')
 s=s.replace('List<Integer> devicesFor(Config c,int m){return List.of(1,2,3);}',queue.part("private List<Integer> devicesFor","private static String modeTitle"))
-s=s[:s.index('Result doDevice(')]+"""
+s=s[:s.index('Result finalHeatCheck(')]+"""
 Map<Integer,HeatTest> beds=new TreeMap<>();
 Result doDevice(Config c,int mode,String name,boolean rel,int d){
  trace+=d+",";
  HeatTest bed=beds.get(d);
  if(mode<11 || mode>14 || bed==null)throw new AssertionError("wrong target "+d);
  HeatTest.Result result=bed.setHeat(null,mode);
- return result.k==1?Result.ok("saved"):result.k==0?Result.skip("same"):Result.fail("read").noRetry();
+ return convertResult(result);
+}
+Result convertResult(HeatTest.Result result){
+ Result r=result.k==1?Result.ok(result.msg):result.k==0?Result.skip("same"):Result.fail(result.msg).noRetry();
+ r.heatPending=result.heatPending;r.returnWarning=result.returnWarning;return r;
+}
+Result finalHeatCheck(String name,int mode,Result r,boolean fresh){
+ int d=Integer.parseInt(name.substring(1));trace+="F"+d+",";
+ HeatTest.Result prior=HeatTest.Result.fail(r.msg);prior.heatPending=r.heatPending;
+ return convertResult(beds.get(d).finalHeatCheck(name,mode,prior,fresh));
 }
 static int checks;
 static void check(boolean ok,String msg){if(!ok)throw new AssertionError(msg);checks++;}
@@ -127,6 +136,21 @@ void field267(String fault){
  }
  System.out.println(fault+": 4 modes x 10 devices x 10 cycles, 400 saves verified");
 }
+public void field269(int mode,boolean persist){
+ Config.all=true;
+ for(int d=1;d<=10;d++){
+  HeatTest h=new HeatTest();h.stored=mode==13?new int[]{44,44,44,37}:new int[]{50,50,50,50};
+  h.speed=2;h.fault=mode==13?(d==3?"old03":""):(d==8?(persist?"persist08":"partial08"):d==9?"exit09":"");
+  beds.put(d,h);
+ }
+ String report=runAll(mode);
+ check(trace.equals("1,2,3,4,5,6,7,8,9,10,F"+(mode==13?3:8)+","),trace);
+ check(report.contains(persist?"성공 9 · 건너뜀 0 · 실패 1":"성공 10 · 건너뜀 0 · 실패 0"),report);
+ check(report.contains("화면 복귀 미확인")== (mode==12),report);
+ check(report.contains(persist?"불일치칸=[1, 2, 3]":"마지막 조회 확인"),report);
+ for(HeatTest h:beds.values())check(h.commits==1 && h.presses==(mode==13?13:31),"extra write");
+ System.out.println("269 "+trace+" persistent="+persist);
+}
 public static void main(String[] args){
  for(String f:List.of("normal","missing","conflict","loading","mixed"))new MacroService().twice(f);
  HeatTest h=new HeatTest();h.fault="during";
@@ -136,13 +160,16 @@ public static void main(String[] args){
  HeatTest malformed=new HeatTest();malformed.v=new int[]{44,44,44,44};malformed.fault="malformed";
  check(malformed.setHeat(null,13).k==-1 && malformed.presses==0 && malformed.commits==0,"duplicate slash");
  new MacroService().video();
+ new MacroService().field269(13,false);
+ new MacroService().field269(12,false);
+ new MacroService().field269(12,true);
  new MacroService().cycles();
  new MacroService().field267("field267");
  new MacroService().field267("reopen");
  System.out.println(checks+" replay checks passed");
 }
 }
-""" + heat.java[heat.java.index("class HeatTest"):].replace("private Result setHeat(", "Result setHeat(")
+""" + heat.java[heat.java.index("class HeatTest"):].replace("private Result setHeat(", "Result setHeat(").replace("private Result finalHeatCheck(", "Result finalHeatCheck(")
 with tempfile.TemporaryDirectory() as d:
     path=Path(d)/"MacroService.java"
     path.write_text(s)

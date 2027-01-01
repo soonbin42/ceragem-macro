@@ -22,7 +22,8 @@ String collectText(AccessibilityNodeInfo n){return "사용 가능";}
 boolean isNetDown(String text){return false;}
 Result openDevice(Config c,String n,AccessibilityNodeInfo card){reentries++;return null;}
 static class Rect {int top;}
-static class Result {
+boolean launchTarget(){return true;}
+static class Result {int[][] heatPending;boolean returnWarning;
  int k; String msg;
  Result(int n){k=n;}
  Result noRetry(){return this;}
@@ -78,7 +79,7 @@ class AccessibilityNodeInfo {
  }
  String getContentDescription(){
   if(fault.equals("during") && id.equals("thumb") && row==0 && presses>0)return null;
-  if(id.equals("thumb") && fault.equals("rollback") && opens==2 && reads>4 && row==3)return "Value, 50";
+  if(id.equals("thumb") && fault.equals("rollback") && opens>=2 && reads>4 && row==3)return "Value, 50";
   if(!id.equals("thumb")||fault.equals("missing"))return null;
   if(fault.equals("conflict")&&row==2)return "Value, 42";
   if(previous!=null && !fresh && (fault.equals("field267") || fault.equals("hiddenBar")))
@@ -94,7 +95,7 @@ class AccessibilityNodeInfo {
  }
  String getText(){
   if(fault.equals("refreshRace") && fresh && presses>0)return "40 / 48 ℃";
-  if(fault.equals("rollback") && opens==2 && ++reads>4 && row==3)return "32 / 50 ℃";
+  if(fault.equals("rollback") && opens>=2 && ++reads>4 && row==3)return "32 / 50 ℃";
   if(fault.equals("stale") && ++reads>4 && row==0)return "44 / 44 ℃";
   if(fault.equals("malformed"))return "44 / 42 / 44 ℃";
   if(fault.equals("loading") && reads++<4)return null;
@@ -105,9 +106,11 @@ class AccessibilityNodeInfo {
   if(id.equals(ID_TEMP_BTN)){
    sheet=true; opens++;
    if(stored!=null)v=stored.clone();
-   if(prior!=null && (List.of("delay","late","wrong","timeout").contains(fault)
+   if(prior!=null && (List.of("delay","late","delay8","wrong","timeout").contains(fault)
       || (fault.equals("reopen") && reentries<commits)))v=prior.clone();
-   if(opens==2 && fault.equals("lost"))v[0]=32;
+   if(prior!=null && fault.equals("old03") && reentries<2)v=prior.clone();
+   if(prior!=null && ((fault.equals("partial08") && reentries<2)||fault.equals("persist08")))v=new int[]{50,50,50,37};
+   if(opens>=2 && fault.equals("lost"))v[0]=32;
   }else if(id.equals(ID_TEMP_BATCH)){
    toggles++;if(!fault.equals("locked"))batch=!batch;
   }else if(id.equals(ID_SHEET_DONE)){
@@ -131,10 +134,11 @@ AccessibilityNodeInfo targetRoot(){return new AccessibilityNodeInfo("root",0);}
 AccessibilityNodeInfo findById(String id){return sheet?new AccessibilityNodeInfo(id,0):null;}
 AccessibilityNodeInfo findCenteredOrVisible(String id){return sheet?null:new AccessibilityNodeInfo(id,0);}
 AccessibilityNodeInfo waitFor(java.util.function.Supplier<AccessibilityNodeInfo> fn,long ms){return stopRequested?null:fn.get();}
-boolean performGlobalAction(int id){sheet=false;if(fault.equals("reopen") && reentries==commits)prior=null;return true;}
+boolean performGlobalAction(int id){if(fault.equals("exit09"))return false;sheet=false;if(fault.equals("reopen") && reentries==commits)prior=null;return true;}
 void sleep(long ms){
  clock+=ms;
  if(sheet && prior!=null && fault.equals("delay") && clock-writeAt>=1300)v=stored.clone();
+ if(sheet && prior!=null && fault.equals("delay8") && clock-writeAt>=8000)v=stored.clone();
  if(sheet && prior!=null && fault.equals("late") && clock-writeAt>=4700)v=stored.clone();
 }
 void log(String s){}
@@ -152,6 +156,7 @@ public static void main(String[] args){
   check(h.setHeat(null,11+i).k==1 && Arrays.equals(h.v,expected[i]) && h.commits==1 && h.opens==2 && !h.sheet,"mode "+i);
   check(h.setHeat(null,11+i).k==0 && h.commits==1 && !h.sheet,"skip "+i);
  }
+ check(new HeatTest().closeHeatSheet(),"09 already closed");
  for(String f:List.of("partial","bad","unknown","locked","stop","leak","lost","net","stuck")){
   HeatTest h=new HeatTest();h.fault=f;h.batch=true;
   check(h.setHeat(null,14).k==-1 && h.commits==(List.of("lost","net","stuck").contains(f)?1:0),f);
@@ -245,13 +250,13 @@ public static void main(String[] args){
   {1308,8,12,50,50,50,50},
   {1308,10,12,50,50,50,50}
  };
- for(String kind:List.of("instant","delay","late","reopen","noWrite","timeout","wrong")){
+ for(String kind:List.of("instant","delay","late","delay8","reopen","noWrite","timeout","wrong")){
   for(int[] rec:records){
    HeatTest h=new HeatTest();h.fault=kind;h.speed=2;
    h.stored=Arrays.copyOfRange(rec,3,7);
    int m=rec[2];int[] goal=expected[m-11];
    Result r=h.setHeat(String.format(Locale.US,"MASTER V9 %02d",rec[1]),m);
-   boolean ok=List.of("instant","delay","late","reopen").contains(kind);
+   boolean ok=List.of("instant","delay","late","delay8","reopen").contains(kind);
    boolean old=kind.equals("noWrite")||kind.equals("timeout");
    check(h.commits==1 && h.presses==(m==12?31:13) && !h.sheet
     && Arrays.equals(h.stored,goal)!=kind.equals("noWrite")
