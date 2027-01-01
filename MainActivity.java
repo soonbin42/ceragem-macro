@@ -272,7 +272,7 @@ public class MainActivity extends Activity {
 
     /** 화면이 짧은 폰(예: A25 + 화면 확대)이면 여백·높이를 줄여서 시간 카드까지 한 화면에 보이게 한다. */
     /** 화면(MainActivity) 파일의 버전. 맨 아래에 표시해서, 올린 파일이 실제로 설치됐는지 눈으로 확인한다. */
-    private static final String SCREEN_VER = "v26.9";
+    private static final String SCREEN_VER = "v26.10";
     private boolean compact = false;
 
     private void buildUi() {
@@ -496,7 +496,7 @@ public class MainActivity extends Activity {
         prefixEdit = field(setCard, "기기 이름 앞부분 (뒤에 01, 02… 자동)", cfg.prefix, false);
         changeEdit = field(setCard, "모드 변경 버튼으로 바꿀 모드", cfg.changeModeName, false);
         changeNoEdit = field(setCard, "그 모드의 번호 (모드 창에서 몇 번인지, 릴렉스 = 2)", cfg.changeModeNo, true);
-        changeSpeedEdit = field(setCard, "예전 방식 모드 변경 후 속도 (모드 변경 버튼은 누를 때마다 저속→정속→고속으로 보내요)", cfg.changeSpeed, false);
+        changeSpeedEdit = field(setCard, "예전 방식 모드 변경 후 속도 (모드 변경 버튼에서 선택한 속도는 다음 실행 때 한 번 적용돼요)", cfg.changeSpeed, false);
         playIdEdit = field(setCard, "▶ 버튼 ID (비워 두면 자동으로 찾음)", cfg.playId, false);
         Button save = smallButton("설정 저장");
         save.setOnClickListener(v -> saveFromUi(true));
@@ -870,6 +870,7 @@ public class MainActivity extends Activity {
     }
 
     private void setAll(boolean on) {
+        cfg.diffDevs.clear();
         cfg.selSpine.clear();
         cfg.selAbd.clear();
         if (on) {
