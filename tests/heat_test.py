@@ -25,7 +25,11 @@ int netAlerts,speed,opens,commits,presses;
 boolean stopRequested,sheet,batch;
 String fault="";
 int[] v={41,42,43,44};
-int reads, toggles;
+int[] stored;
+String order="";
+int reads, toggles, lagAt, actual, synced, lagReads;
+ boolean behind(){return rowLag() && synced!=presses;}
+ boolean rowLag(){return presses==lagAt && lagAt>0 && v[3]==50-lagAt;}
 boolean fieldSample;
 // 20270101_102548: four TextViews and nested SeekBar descriptions.
 String[] display={"44 / 44 ℃","44 / 44 ℃","42 / 44 ℃","37 / 37 ℃"};
@@ -36,6 +40,10 @@ class AccessibilityNodeInfo {
  static final int ACTION_CLICK=1;
  String id; int row;
  AccessibilityNodeInfo(String s,int i){id=s;row=i;}
+ boolean refresh(){
+  if(row==3 && id.equals("thumb") && fault.equals("cache"))synced=presses;
+  return true;
+ }
  boolean isVisibleToUser(){return true;}
  boolean isEnabled(){return true;}
  boolean isCheckable(){return !fault.equals("unknown");}
@@ -54,31 +62,37 @@ class AccessibilityNodeInfo {
  }
  String getContentDescription(){
   if(fault.equals("during") && id.equals("thumb") && row==0 && presses>0)return null;
+  if(id.equals("thumb") && fault.equals("rollback") && opens==2 && reads>4 && row==3)return "Value, 50";
   if(!id.equals("thumb")||fault.equals("missing"))return null;
   if(fault.equals("conflict")&&row==2)return "Value, 42";
   if(fieldSample && presses==0)return desc[row];
+  if(row==3 && behind() && (!fault.equals("slow") || ++lagReads<=6))return "Value, "+(v[row]+1);
   return "Value, "+v[row];
  }
  List<AccessibilityNodeInfo> findAccessibilityNodeInfosByViewId(String key){
   return sheet?List.of(new AccessibilityNodeInfo(key,row)):List.of();
  }
  String getText(){
+  if(fault.equals("rollback") && opens==2 && ++reads>4 && row==3)return "32 / 50 ℃";
   if(fault.equals("stale") && ++reads>4 && row==0)return "44 / 44 ℃";
   if(fault.equals("malformed"))return "44 / 42 / 44 ℃";
   if(fault.equals("loading") && reads++<4)return null;
   if(fieldSample && presses==0)return display[row];
+  if(row==3 && lagAt>0)return actual+" / "+v[row]+" ℃";
   return fault.equals("bad")?"44 / 4.5":"30 / "+v[row]+" ℃";}
  boolean performAction(int action){
   if(id.equals(ID_TEMP_BTN)){
    sheet=true; opens++;
+   if(stored!=null)v=stored.clone();
    if(opens==2 && fault.equals("lost"))v[0]=32;
   }else if(id.equals(ID_TEMP_BATCH)){
    toggles++;if(!fault.equals("locked"))batch=!batch;
   }else if(id.equals(ID_SHEET_DONE)){
+   if(stored!=null){stored=v.clone();Arrays.fill(v,-1);}
    commits++; sheet=fault.equals("stuck");
    if(fault.equals("net"))netAlerts++;
   }else{
-   presses++;
+   order+=row; presses++;
    if(fault.equals("stop"))stopRequested=true;
    v[row]+=id.equals(ID_TEMP_INC)?1:-1;
    if(batch || fault.equals("leak"))Arrays.fill(v,v[row]);
@@ -125,6 +139,20 @@ public static void main(String[] args){
  }
  HeatTest loading=new HeatTest();loading.fault="loading";
  check(loading.setHeat(null,12).k==1,"loading");
+ int[] at={1,1,1,1,1,5,2,2,3,2}, temps={40,34,34,35,32,38,38,38,38,38};
+ for(String kind:List.of("persistent","cache","slow")){
+  for(int d=0;d<10;d++){
+   HeatTest h=new HeatTest();h.v=new int[]{50,50,50,50};h.speed=2;
+   h.lagAt=at[d];h.actual=temps[d];h.fault=kind;
+   int result=h.setHeat(null,12).k;
+   boolean stuck=kind.equals("persistent");
+   check(stuck ? result==-1 && h.presses==at[d] && h.commits==0 :
+     result==1 && h.commits==1 && h.opens==2 && h.presses==31 && Arrays.equals(h.v,expected[1]),kind+" device "+(d+1)+" presses "+h.presses);
+  }
+  System.out.println(kind+" 10/10");
+ }
+ HeatTest rollback=new HeatTest();rollback.fault="rollback";
+ check(rollback.setHeat(null,12).k==-1 && rollback.commits==1 && !rollback.sheet,"late rollback");
  System.out.println(count+" checks passed");
 }
 }
