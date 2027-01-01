@@ -272,7 +272,7 @@ public class MainActivity extends Activity {
 
     /** 화면이 짧은 폰(예: A25 + 화면 확대)이면 여백·높이를 줄여서 시간 카드까지 한 화면에 보이게 한다. */
     /** 화면(MainActivity) 파일의 버전. 맨 아래에 표시해서, 올린 파일이 실제로 설치됐는지 눈으로 확인한다. */
-    private static final String SCREEN_VER = "v26.6";
+    private static final String SCREEN_VER = "v26.7";
     private boolean compact = false;
 
     private void buildUi() {
