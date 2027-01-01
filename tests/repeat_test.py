@@ -69,6 +69,34 @@ void video(){
   step++;
  }
 }
+void cycles(){
+ Config.all=true;
+ int[] base={44,44,44,37},high={50,50,50,50};
+ for(int d=1;d<=10;d++){
+  HeatTest h=new HeatTest();h.stored=base.clone();beds.put(d,h);
+ }
+ for(int round=0;round<10;round++){
+  for(int mode:List.of(12,13,12)){
+   boolean skip=mode==12 && beds.get(1).commits==2*round;
+   int[] goal=mode==13?high:base;
+   for(HeatTest h:beds.values()){
+    h.speed=round%3;h.order="";
+    check(Arrays.equals(h.stored,mode==13||skip?base:high),"initial");
+   }
+   trace="";
+   String report=runAll(mode);
+   check(trace.equals("1,2,3,4,5,6,7,8,9,10,"),trace);
+   check(report.contains(skip?"성공 0 · 건너뜀 10 · 실패 0":"성공 10 · 건너뜀 0 · 실패 0"),report);
+   for(HeatTest h:beds.values()){
+    int commits=2*round+(skip?0:mode==13?1:2);
+    check(h.commits==commits && h.opens==2*commits+round+1 && h.toggles==commits
+      && h.batch==(mode==13) && !h.sheet && Arrays.equals(goal,h.stored)
+      && Arrays.equals(h.v,goal) && h.order.length()==(skip?0:mode==13?13:31),"cycle "+round);
+   }
+  }
+ }
+ System.out.println("10 cycles x 10 beds: 100 unchanged, 100 high, 100 restored");
+}
 public static void main(String[] args){
  for(String f:List.of("normal","missing","conflict","loading","mixed"))new MacroService().twice(f);
  HeatTest h=new HeatTest();h.fault="during";
@@ -78,6 +106,7 @@ public static void main(String[] args){
  HeatTest malformed=new HeatTest();malformed.v=new int[]{44,44,44,44};malformed.fault="malformed";
  check(malformed.setHeat(null,13).k==-1 && malformed.presses==0 && malformed.commits==0,"duplicate slash");
  new MacroService().video();
+ new MacroService().cycles();
  System.out.println(checks+" replay checks passed");
 }
 }

@@ -153,6 +153,9 @@ public static void main(String[] args){
  }
  HeatTest rollback=new HeatTest();rollback.fault="rollback";
  check(rollback.setHeat(null,12).k==-1 && rollback.commits==1 && !rollback.sheet,"late rollback");
+ HeatTest leak=new HeatTest();leak.fault="leak";leak.v=new int[]{50,50,50,50};
+ int result=leak.setHeat(null,12).k;
+ check(result==-1 && leak.commits==0 && leak.presses==1,"other rows changed, presses="+leak.presses);
  System.out.println(count+" checks passed");
 }
 }

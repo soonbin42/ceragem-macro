@@ -13,7 +13,9 @@ import java.util.*;
 import java.util.regex.*;
 class Field {
 static class Config {}
-static class AccessibilityNodeInfo {boolean isVisibleToUser(){return true;}}
+String title;
+class AccessibilityNodeInfo {boolean isVisibleToUser(){return !outside;} String getText(){return title;}}
+AccessibilityNodeInfo findById(String id){return title==null?null:targetRoot();}
 int cursor, speed=2;
 boolean stopRequested, outside;
 String visibleDevices(String head){return "V9 "+cursor;}
@@ -32,7 +34,7 @@ static String read(Context c){
  return "[1] 끄기 · v1.0.54\n❌ MASTER V9 06 — 중지됨\n"+SEP+
         "[2] 온열 · v1.0.56\n❌ MASTER V9 06 — 설정 온도 판독 실패\n";
 }
-""" +part('private AccessibilityNodeInfo searchCards','/** 기기 화면에서 뒤로')+part('private static boolean isNetDown','/** 목록의 그 기기')+h[h.index('public static String withSummary'):h.rindex('}')]+r"""
+""" +part('private boolean heatDeviceMatches','private Result checkPower')+part('private AccessibilityNodeInfo searchCards','/** 기기 화면에서 뒤로')+part('private static boolean isNetDown','/** 목록의 그 기기')+h[h.index('public static String withSummary'):h.rindex('}')]+r"""
 static int checks;
 static void check(boolean flag){if(!flag)throw new AssertionError(checks);checks++;}
 public static void main(String[] args){
@@ -48,6 +50,11 @@ public static void main(String[] args){
  String report=withSummary(new Context());
  check(report.contains("# v1.0.54\n사용자 중지 기기 1건") && report.contains("# v1.0.56\n사용자 중지 기기 0건"));
  check(report.contains("- MASTER V9 06: 1번")&&!report.contains("- 중지됨:"));
+ check(summarize("❌ MASTER V9 01 — 4번째 온도 조절 실패 (4칸 표시=40 / 49 ℃, 설정=49, 슬라이더=50)").contains("- 4번째 온도 조절 실패: 1번"));
+ f.outside=false; check(!f.heatDeviceMatches("MASTER V9 01"));
+ f.title="MASTER V9 10";check(!f.heatDeviceMatches("MASTER V9 01"));
+ check(f.heatDeviceMatches("MASTER V9 10"));
+ f.outside=true;check(!f.heatDeviceMatches("MASTER V9 10"));
  System.out.println(checks+" field checks passed");
 }
 }

@@ -109,7 +109,13 @@ public final class FailHistory {
         while (m.find()) {
             if (m.group(3).contains("중지됨")) { stops++; continue; }
             perDevice.merge(m.group(2), 1, Integer::sum);
-            String reason = m.group(3).replaceAll("^.*? / ", "").trim();
+            String reason = m.group(3).trim();
+            int detail = reason.indexOf(" (");
+            if (detail > 0 && reason.substring(0, detail).contains("온도")) {
+                reason = reason.substring(0, detail);
+            } else if (reason.contains("작동 시작 / ")) {
+                reason = reason.substring(reason.indexOf("작동 시작 / ") + "작동 시작 / ".length());
+            }
             if (reason.length() > 40) reason = reason.substring(0, 40) + "…";
             perReason.merge(reason, 1, Integer::sum);
         }
