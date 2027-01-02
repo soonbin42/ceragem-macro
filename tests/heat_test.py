@@ -36,7 +36,9 @@ boolean stopRequested,sheet,batch;
 String fault="";
 int[] v={41,42,43,44};
 int[] stored, previous;
-int refreshedThumbs;
+int refreshedThumbs,sliderCalls;
+String direct="";
+static class ProgressArgs {float value;void putFloat(String key,float v){value=v;}}
 String order="";
 int reads, toggles, lagAt, actual, synced, lagReads;
  boolean behind(){return rowLag() && synced!=presses;}
@@ -49,6 +51,35 @@ static final String ID_SHEET_DONE="done";
 static final int GLOBAL_ACTION_BACK=1;
 class AccessibilityNodeInfo {
  static final int ACTION_CLICK=1;
+ static final String ACTION_ARGUMENT_PROGRESS_VALUE="value";
+ static class AccessibilityAction {
+  static final AccessibilityAction ACTION_SET_PROGRESS=new AccessibilityAction();
+  int getId(){return 2;}
+ }
+ class RangeInfo {
+  float getCurrent(){return direct.equals("scale")?v[row]-10:v[row];}
+  float getMin(){return 0;}
+  float getMax(){return 50;}
+ }
+ RangeInfo getRangeInfo(){return direct.equals("unknown")?null:new RangeInfo();}
+ List<AccessibilityAction> getActionList(){
+  return !direct.isEmpty() && id.equals(direct.equals("outer")?HEAT_BAR:"thumb")
+      ?List.of(AccessibilityAction.ACTION_SET_PROGRESS):List.of();
+ }
+ boolean performAction(int action,ProgressArgs args){
+  if(action!=2 || !sheet || stopRequested)throw new AssertionError("bad slider action");
+  sliderCalls++;
+  if(direct.equals("rejected"))return false;
+  if(direct.equals("unchanged"))return true;
+  if(direct.equals("cancel")){stopRequested=true;return true;}
+  previous=v.clone();
+  int goal=(int)args.value;
+  v[row]=direct.equals("partial")?goal+Integer.signum(v[row]-goal):goal;
+  if(direct.equals("overshoot"))v[row]--;
+  if(direct.equals("leak"))v[0]=40;
+  if(batch)Arrays.fill(v,v[row]);
+  return !direct.equals("falseChanged");
+ }
  String id; int row;
  AccessibilityNodeInfo(String s,int i){id=s;row=i;}
  boolean fresh;
@@ -250,27 +281,43 @@ public static void main(String[] args){
   {1308,8,12,50,50,50,50},
   {1308,10,12,50,50,50,50}
  };
- for(String kind:List.of("instant","delay","late","delay8","reopen","noWrite","timeout","wrong")){
+ for(boolean direct:List.of(false,true))for(String kind:List.of("instant","delay","late","delay8","reopen","noWrite","timeout","wrong")){
   for(int[] rec:records){
-   HeatTest h=new HeatTest();h.fault=kind;h.speed=2;
+   HeatTest h=new HeatTest();h.direct=direct?"thumb":"";h.fault=kind;h.speed=2;
    h.stored=Arrays.copyOfRange(rec,3,7);
    int m=rec[2];int[] goal=expected[m-11];
    Result r=h.setHeat(String.format(Locale.US,"MASTER V9 %02d",rec[1]),m);
    boolean ok=List.of("instant","delay","late","delay8","reopen").contains(kind);
    boolean old=kind.equals("noWrite")||kind.equals("timeout");
-   check(h.commits==1 && h.presses==(m==12?31:13) && !h.sheet
+   check(h.commits==1 && h.presses==(direct?0:m==12?31:13) && h.sliderCalls==(direct?(m==12?4:1):0) && !h.sheet
     && Arrays.equals(h.stored,goal)!=kind.equals("noWrite")
     && (ok?r.k==1:r.k==-1)
     && (ok?r.msg.contains(kind.equals("instant")?"앱 설정 재확인":"갱신 지연"):
          r.msg.contains(old?"미반영 의심":"확인 불가")),kind+" "+Arrays.toString(rec)+r.msg);
   }
-  System.out.println(kind+" 29/29");
+  System.out.println(direct+" "+kind+" 29/29");
+ }
+ for(String type:List.of("thumb","outer","falseChanged","rejected","unchanged","partial","scale","unknown","overshoot","cancel","leak")){
+  for(int dev=1;dev<=10;dev++){
+   HeatTest h=new HeatTest();h.direct=type;h.stored=new int[]{50,50,50,50};
+   Result r=h.setHeat(null,12);
+   if(List.of("cancel","overshoot","leak").contains(type)){
+    check(r.k==-1 && h.commits==0 && h.presses==0 && h.sliderCalls==1,type);continue;
+   }
+   int buttons=List.of("scale","unknown","unchanged","rejected").contains(type)?31:type.equals("partial")?4:0;
+   check(r.k==1 && h.commits==1 && h.presses==buttons && Arrays.equals(h.stored,expected[1])
+    && h.sliderCalls==(List.of("scale","unknown").contains(type)?0:4),type+" "+r.msg);
+  }
+ }
+ for(int m=11;m<=14;m++){
+  HeatTest h=new HeatTest();h.direct="thumb";h.stored=h.v.clone();
+  check(h.setHeat(null,m).k==1 && h.sliderCalls>0 && Arrays.equals(h.stored,expected[m-11]),"direct "+m);
  }
  System.out.println(count+" checks passed");
 }
 }
 """
-java=java.replace("android.os.SystemClock.elapsedRealtime()", "clock")
+java=java.replace("android.os.SystemClock.elapsedRealtime()", "clock").replace("android.os.Bundle","ProgressArgs")
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as d:
         path=Path(d)/'HeatTest.java'

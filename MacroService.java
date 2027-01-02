@@ -1711,8 +1711,13 @@ public class MacroService extends AccessibilityService {
         }
         int shown = heatToken(text.substring(slash + 1));
         AccessibilityNodeInfo bar = heatChild(row, HEAT_BAR);
+        // 표시값을 먼저 읽고, 갱신 중인 슬라이더가 같은 설정을 가리키는지 검증한다.
+        if (shown < 0) {
+            heatDiagnostic = (idx + 1) + "칸 설정 온도 표시 판독 실패";
+            return -1;
+        }
         int slider = sliderSetting(bar, false);
-        if (shown >= 0 && slider >= 0 && shown != slider) {
+        if (slider >= 0 && shown != slider) {
             // 갱신값은 해당 노드에만 반영될 수 있으므로 같은 행의 새 표시와 즉시 대조한다.
             int refreshed = sliderSetting(bar, true);
             boolean confirmed = refreshed == shown && confirmHeatText(field, shown);
@@ -1723,7 +1728,7 @@ public class MacroService extends AccessibilityService {
                     + ", 갱신=" + refreshed + ", 표시 재확인 실패";
             return -1;
         }
-        if (shown >= 0 && shown == slider) return shown;
+        if (shown == slider) return shown;
         heatDiagnostic = (idx + 1) + "칸 표시=" + text.replaceAll("[^0-9 /℃°COF꺼짐.]", "?")
                 + ", 설정=" + shown + ", 슬라이더=" + slider;
         log("온열 판독 " + heatDiagnostic);
@@ -1809,9 +1814,53 @@ public class MacroService extends AccessibilityService {
                 && b.performAction(AccessibilityNodeInfo.ACTION_CLICK);
     }
 
+    // 접근성 범위가 실제 설정 온도와 일치하는 조절기만 사용한다.
+    private boolean supportsTemperature(AccessibilityNodeInfo node, int current, int target) {
+        if (node == null || !node.isVisibleToUser() || !node.isEnabled()
+                || !node.getActionList().contains(AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_PROGRESS))
+            return false;
+        AccessibilityNodeInfo.RangeInfo range = node.getRangeInfo();
+        return range != null && range.getCurrent() == current
+                && range.getMin() >= 0 && range.getMax() <= 50
+                && range.getMin() <= target && target <= range.getMax();
+    }
+
+    private int tryTemperatureSlider(int idx, int target, boolean batch, int before, int[] expected) {
+        List<AccessibilityNodeInfo> rows = heatRows();
+        if (checkedRow(rows, idx, expected) != before || !batchMatches(batch)) return -1;
+        AccessibilityNodeInfo bar = heatChild(rows.get(idx), HEAT_BAR);
+        if (bar == null) return -1;
+        AccessibilityNodeInfo control = bar.getChildCount() == 1 ? bar.getChild(0) : null;
+        if (!supportsTemperature(control, before, target)) {
+            if (!supportsTemperature(bar, before, target)) return before;
+            control = bar;
+        }
+        android.os.Bundle args = new android.os.Bundle();
+        args.putFloat(AccessibilityNodeInfo.ACTION_ARGUMENT_PROGRESS_VALUE, target);
+        if (stopRequested || targetRoot() == null || !control.refresh()
+                || !supportsTemperature(control, before, target) || !batchMatches(batch)
+                || stopRequested) return -1;
+        boolean sent = control.performAction(
+                AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_PROGRESS.getId(), args);
+        int after = heatWaitChange(idx, before, sent ? 2000 : 500, expected);
+        if (after < 0 || stopRequested || !batchMatches(batch)) return -1;
+        sleep(250);
+        int stable = heatAt(idx, expected);
+        log("온열 " + (idx + 1) + "칸 직접 설정 " + before + " → " + target
+                + " 요청=" + sent + " 확인=" + after + "/" + stable);
+        if (stable != after || (target > before ? stable < before || stable > target
+                : stable > before || stable < target)) return -1;
+        return stable;
+    }
+
     private boolean heatDrive(int idx, int target, boolean batch, int[] expected) {
         int cur = heatAt(idx, expected);
-        if (expected != null && cur != expected[idx]) return false;
+        if (cur < 0 || (expected != null && cur != expected[idx])) return false;
+        if (Math.abs(cur - target) > 2 && !stopRequested) {
+            cur = tryTemperatureSlider(idx, target, batch, cur, expected);
+            if (cur < 0 || stopRequested) return false;
+            if (cur != target) log("온열 " + (idx + 1) + "칸 버튼 조절 시작 " + cur + " → " + target);
+        }
         for (int i = 0; i < 51 && cur >= 0 && !stopRequested; i++) {
             if (cur == target) return true;
             if (!heatPress(idx, target > cur, batch, cur, expected)) return false;
