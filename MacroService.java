@@ -425,6 +425,7 @@ public class MacroService extends AccessibilityService {
             if ((mode == MODE_RUN || mode == MODE_APPLY) && c.speedPending && !stopRequested) {
                 Config.setSpeedPending(MacroService.this, false);
             }
+            if (stopRequested && lines.indexOf("⏹") < 0) lines.append("⏹ 사용자가 중지함\n");
             return summary();
         }
 
@@ -608,8 +609,7 @@ public class MacroService extends AccessibilityService {
                 summary +=
                         "\n📝 문제 리포트 "
                                 + issues
-                                + "건 저장"
-                                + (saved != null ? " (" + saved + ")" : "")
+                                + (saved != null ? "건 저장 (" + saved + ")" : "건 파일 저장 실패")
                                 + " — 아래 '진행 기록 공유'로 보내주세요";
             }
             return summary;
@@ -1659,6 +1659,7 @@ public class MacroService extends AccessibilityService {
 
     private static final String HEAT_BAR = "kr.co.ceragem.iot:id/seek_master_v_temperature";
     private String heatDiagnostic = "";
+    private int heatStartAlerts;
 
     // 한 행의 직계 자식만 사용한다. 창 머리에도 같은 ID가 있다.
     private AccessibilityNodeInfo heatChild(AccessibilityNodeInfo parent, String id) {
@@ -1822,6 +1823,7 @@ public class MacroService extends AccessibilityService {
         AccessibilityNodeInfo.RangeInfo range = node.getRangeInfo();
         return range != null && range.getCurrent() == current
                 && range.getMin() >= 0 && range.getMax() <= 50
+                && range.getMin() <= current && current <= range.getMax()
                 && range.getMin() <= target && target <= range.getMax();
     }
 
@@ -1832,25 +1834,53 @@ public class MacroService extends AccessibilityService {
         if (bar == null) return -1;
         AccessibilityNodeInfo control = bar.getChildCount() == 1 ? bar.getChild(0) : null;
         if (!supportsTemperature(control, before, target)) {
-            if (!supportsTemperature(bar, before, target)) return before;
+            if (!supportsTemperature(bar, before, target)) {
+                log("온열 " + (idx + 1) + "칸 직접 설정 미지원 또는 범위 불일치");
+                return before;
+            }
             control = bar;
         }
         android.os.Bundle args = new android.os.Bundle();
         args.putFloat(AccessibilityNodeInfo.ACTION_ARGUMENT_PROGRESS_VALUE, target);
-        if (stopRequested || targetRoot() == null || !control.refresh()
-                || !supportsTemperature(control, before, target) || !batchMatches(batch)
-                || stopRequested) return -1;
+        if (stopRequested || targetRoot() == null || !batchMatches(batch)) return -1;
+        if (!control.refresh() || !supportsTemperature(control, before, target)) {
+            // 직접 요청 전 조절기가 교체됐다. 네 칸과 일괄 상태가 그대로일 때만 버튼으로 전환.
+            return heatAt(idx, expected) == before && batchMatches(batch) ? before : -1;
+        }
+        if (!batchMatches(batch) || stopRequested) return -1;
         boolean sent = control.performAction(
                 AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_PROGRESS.getId(), args);
-        int after = heatWaitChange(idx, before, sent ? 2000 : 500, expected);
-        if (after < 0 || stopRequested || !batchMatches(batch)) return -1;
-        sleep(250);
-        int stable = heatAt(idx, expected);
-        log("온열 " + (idx + 1) + "칸 직접 설정 " + before + " → " + target
-                + " 요청=" + sent + " 확인=" + after + "/" + stable);
-        if (stable != after || (target > before ? stable < before || stable > target
-                : stable > before || stable < target)) return -1;
-        return stable;
+        log("온열 " + (idx + 1) + "칸 직접 설정 " + before + " → " + target + " 요청=" + sent);
+        return settledTemperature(idx, target, batch, before, expected);
+    }
+
+    // 요청 반환값과 화면 반영 시점이 다를 수 있다. 목표 도달은 2회 확인하고,
+    // 부분 반영 또는 미반영은 관찰 시간이 끝난 뒤 안정된 값에서만 버튼으로 이어 간다.
+    private int settledTemperature(int idx, int target, boolean batch, int before, int[] expected) {
+        long start = heatNow();
+        long stableSince = start;
+        int last = before;
+        while (!stopRequested && heatNow() - start < 4000) {
+            int value = heatAt(idx, expected);
+            if (value < 0 || stopRequested || !batchMatches(batch)) return -1;
+            if (target > before ? value < last || value > target : value > last || value < target) {
+                heatDiagnostic = (idx + 1) + "칸 직접 설정 방향 또는 범위 이상 " + last + " → " + value;
+                return -1;
+            }
+            long now = heatNow();
+            if (now - start >= 4000) break;
+            if (value != last) {
+                last = value;
+                stableSince = now;
+            } else if (value == target ? now - stableSince >= 250
+                    : now - start >= 2500 && now - stableSince >= 750) {
+                log("온열 " + (idx + 1) + "칸 직접 설정 확인=" + value + " 경과=" + (now - start) + "ms");
+                return value;
+            }
+            sleep(value == target ? 250 : 150);
+        }
+        heatDiagnostic = (idx + 1) + "칸 직접 설정 갱신 미확정";
+        return -1;
     }
 
     private boolean heatDrive(int idx, int target, boolean batch, int[] expected) {
@@ -1877,7 +1907,8 @@ public class MacroService extends AccessibilityService {
 
     private boolean batchMatches(boolean want) {
         AccessibilityNodeInfo cb = findById(ID_TEMP_BATCH);
-        return cb != null && cb.isVisibleToUser() && cb.isCheckable() && cb.isChecked() == want;
+        return heatStartAlerts == netAlerts && cb != null && cb.isVisibleToUser()
+                && cb.isCheckable() && cb.isChecked() == want;
     }
 
     private boolean heatSetBatch(boolean want) {
@@ -1964,11 +1995,15 @@ public class MacroService extends AccessibilityService {
     private Result setHeat(String name, int mode) {
         heatDiagnostic = "";
         int alerts = netAlerts;
+        heatStartAlerts = alerts;
         if (stopRequested || !isHeatMode(mode)) return Result.fail("온열 중단");
         sleep(pick(1200, 800, 500));
         if (stopRequested) return Result.fail("중지됨");
         showModePages();
         if (!stopRequested && findCenteredOrVisible(ID_TEMP_BTN) == null) goToFirstPage();
+        if (stopRequested || alerts != netAlerts) return Result.fail("온열 진입 중단").noRetry();
+        if (!heatDeviceMatches(name) || alerts != netAlerts)
+            return Result.fail("온열 진입 전 기기 또는 통신 상태 변경").noRetry();
         if (!openHeatSheet()) return heatFailure("온도 창 4칸 확인 실패");
         sleep(pick(600, 400, 250));
         final int[] before = heatReadAll();
@@ -2920,7 +2955,7 @@ public class MacroService extends AccessibilityService {
         Rect screen = screenRect();
         if (screen == null) return false;
         String want = norm(mode);
-        List<AccessibilityNodeInfo> cands = new ArrayList<>();
+        java.util.Set<AccessibilityNodeInfo> cands = new java.util.LinkedHashSet<>();
         AccessibilityNodeInfo root = targetRoot();
         if (root != null) {
             List<AccessibilityNodeInfo> byId =

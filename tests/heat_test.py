@@ -14,7 +14,7 @@ class HeatTest {
 long clock,writeAt;
 int[] prior;
 int reentries;
-boolean heatDeviceMatches(String name){return !fault.equals("wrong") || reentries==0;}
+boolean heatDeviceMatches(String name){return !fault.equals("switched") && (!fault.equals("wrong") || reentries==0);}
 static class Config {static Config load(HeatTest t){return new Config();}}
 boolean returnToList(Config c){return true;}
 AccessibilityNodeInfo findCard(Config c,String n,boolean fresh){return targetRoot();}
@@ -36,7 +36,9 @@ boolean stopRequested,sheet,batch;
 String fault="";
 int[] v={41,42,43,44};
 int[] stored, previous;
-int refreshedThumbs,sliderCalls;
+int refreshedThumbs,sliderCalls,pendingRow,pendingGoal;
+long pendingAt=-1;
+
 String direct="";
 static class ProgressArgs {float value;void putFloat(String key,float v){value=v;}}
 String order="";
@@ -58,7 +60,7 @@ class AccessibilityNodeInfo {
  }
  class RangeInfo {
   float getCurrent(){return direct.equals("scale")?v[row]-10:v[row];}
-  float getMin(){return 0;}
+  float getMin(){return direct.equals("badRange")?45:0;}
   float getMax(){return 50;}
  }
  RangeInfo getRangeInfo(){return direct.equals("unknown")?null:new RangeInfo();}
@@ -70,7 +72,19 @@ class AccessibilityNodeInfo {
   if(action!=2 || !sheet || stopRequested)throw new AssertionError("bad slider action");
   sliderCalls++;
   if(direct.equals("rejected"))return false;
+  if(direct.equals("switch") && row%2==0)return false;
+  if(direct.equals("lateSlider") || direct.equals("lateReject") || direct.equals("moving")){
+   pendingAt=clock+(direct.equals("lateSlider")?2100:direct.equals("lateReject")?900:450);
+   pendingGoal=(int)args.value;pendingRow=row;
+   if(direct.equals("moving")){
+    v[row]+=Integer.signum(pendingGoal-v[row]);
+    if(batch)Arrays.fill(v,v[row]);
+   }
+   return !direct.equals("lateReject");
+  }
   if(direct.equals("unchanged"))return true;
+  if(direct.equals("reverse")){v[row]++;return true;}
+  if(direct.equals("linkLost"))netAlerts++;
   if(direct.equals("cancel")){stopRequested=true;return true;}
   previous=v.clone();
   int goal=(int)args.value;
@@ -84,6 +98,7 @@ class AccessibilityNodeInfo {
  AccessibilityNodeInfo(String s,int i){id=s;row=i;}
  boolean fresh;
  boolean refresh(){
+  if(direct.equals("lostControl") && id.equals("thumb"))return false;
   fresh=true;
   if(id.equals("thumb"))refreshedThumbs++;
   if(fault.equals("refreshFail") && id.equals("thumb") && presses>0)return false;
@@ -153,6 +168,7 @@ class AccessibilityNodeInfo {
    commits++; sheet=fault.equals("stuck");
    if(fault.equals("net"))netAlerts++;
   }else{
+   if(fault.equals("blockedButton"))return false;
    previous=v.clone();order+=row; presses++;
    if(fault.equals("stop"))stopRequested=true;
    v[row]+=id.equals(ID_TEMP_INC)?1:-1;
@@ -168,6 +184,10 @@ AccessibilityNodeInfo waitFor(java.util.function.Supplier<AccessibilityNodeInfo>
 boolean performGlobalAction(int id){if(fault.equals("exit09"))return false;sheet=false;if(fault.equals("reopen") && reentries==commits)prior=null;return true;}
 void sleep(long ms){
  clock+=ms;
+ if(pendingAt>=0 && clock>=pendingAt){
+  pendingAt=-1;v[pendingRow]=pendingGoal;
+  if(batch)Arrays.fill(v,pendingGoal);
+ }
  if(sheet && prior!=null && fault.equals("delay") && clock-writeAt>=1300){v=stored.clone();prior=null;}
  if(sheet && prior!=null && fault.equals("delay8") && clock-writeAt>=8000){v=stored.clone();prior=null;}
  if(sheet && prior!=null && fault.equals("late") && clock-writeAt>=4700){v=stored.clone();prior=null;}
@@ -176,7 +196,7 @@ void log(String s){}
 void showModePages(){}
 void goToFirstPage(){}
 String modeLabel(int m){return ""+m;}
-int pick(int a,int b,int c){return c;}
+int pick(int a,int b,int c){return speed<=0?a:speed==1?b:c;}
 static int count;
 static void check(boolean b,String label){if(!b)throw new AssertionError(label);count++;}
 public static void main(String[] args){
@@ -313,6 +333,22 @@ public static void main(String[] args){
   HeatTest h=new HeatTest();h.direct="thumb";h.stored=h.v.clone();
   check(h.setHeat(null,m).k==1 && h.sliderCalls>0 && Arrays.equals(h.stored,expected[m-11]),"direct "+m);
  }
+ for(String t:List.of("lateSlider","lateReject","moving")){
+  HeatTest h=new HeatTest();h.direct=t;h.stored=new int[]{50,50,50,50};
+  Result r=h.setHeat(null,12);
+  check(r.k==1 && h.commits==1 && h.presses==0 && h.sliderCalls==4
+   && Arrays.equals(h.stored,expected[1]),t+" presses="+h.presses+" "+r.msg);
+ }
+ for(String kind:List.of("switched","reverse","linkLost","blockedButton")){
+  HeatTest h=new HeatTest();h.direct=kind;h.fault=kind;h.stored=new int[]{44,44,44,42};
+  if(kind.equals("blockedButton"))h.direct="rejected";
+  Result r=h.setHeat(null,12);
+  check(r.k==-1 && h.commits==0 && h.presses==0 && h.sliderCalls==(kind.equals("switched")?0:1),kind);
+ }
+ HeatTest invalid=new HeatTest();invalid.direct="badRange";invalid.stored=new int[]{44,44,44,37};
+ check(invalid.setHeat(null,14).k==1 && invalid.sliderCalls==0 && invalid.presses==13,"range excludes current");
+ HeatTest near=new HeatTest();near.direct="thumb";near.stored=new int[]{42,45,44,38};
+ check(near.setHeat(null,12).k==1 && near.sliderCalls==0 && near.presses==4 && Arrays.equals(near.stored,expected[1]),"small change");
  System.out.println(count+" checks passed");
 }
 }
