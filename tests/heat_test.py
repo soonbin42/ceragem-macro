@@ -12,6 +12,7 @@ class HeatTest {
     }
 """ + section('private static final String ID_TEMP_BTN','private static final String ID_SPEED_BTN') + """
 long clock,writeAt;
+int sliderDelay=2100;
 int[] prior;
 int reentries;
 boolean heatDeviceMatches(String name){return !fault.equals("switched") && (!fault.equals("wrong") || reentries==0);}
@@ -74,7 +75,7 @@ class AccessibilityNodeInfo {
   if(direct.equals("rejected"))return false;
   if(direct.equals("switch") && row%2==0)return false;
   if(direct.equals("lateSlider") || direct.equals("lateReject") || direct.equals("moving")){
-   pendingAt=clock+(direct.equals("lateSlider")?2100:direct.equals("lateReject")?900:450);
+   pendingAt=clock+(direct.equals("lateSlider")?sliderDelay:direct.equals("lateReject")?900:450);
    pendingGoal=(int)args.value;pendingRow=row;
    if(direct.equals("moving")){
     v[row]+=Integer.signum(pendingGoal-v[row]);
@@ -338,6 +339,12 @@ public static void main(String[] args){
   Result r=h.setHeat(null,12);
   check(r.k==1 && h.commits==1 && h.presses==0 && h.sliderCalls==4
    && Arrays.equals(h.stored,expected[1]),t+" presses="+h.presses+" "+r.msg);
+ }
+ for(int lag:new int[]{2550,2700,3000,3600,3999,4000}){
+  HeatTest h=new HeatTest();h.direct="lateSlider";h.sliderDelay=lag;h.stored=new int[]{50,50,50,50};
+  Result r=h.setHeat(null,12);
+  check(r.k==1 && h.commits==1 && h.presses==0 && h.sliderCalls==4
+   && Arrays.equals(h.stored,expected[1]),"delay "+lag+" presses="+h.presses);
  }
  for(String kind:List.of("switched","reverse","linkLost","blockedButton")){
   HeatTest h=new HeatTest();h.direct=kind;h.fault=kind;h.stored=new int[]{44,44,44,42};
