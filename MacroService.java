@@ -1857,10 +1857,11 @@ public class MacroService extends AccessibilityService {
     // 요청 반환값과 화면 반영 시점이 다를 수 있다. 목표 도달은 2회 확인하고,
     // 부분 반영 또는 미반영은 관찰 시간이 끝난 뒤 안정된 값에서만 버튼으로 이어 간다.
     private int settledTemperature(int idx, int target, boolean batch, int before, int[] expected) {
+        final long observeMs = 4000;
         long start = heatNow();
         long stableSince = start;
         int last = before;
-        while (!stopRequested && heatNow() - start < 4000) {
+        while (!stopRequested && heatNow() - start < observeMs + 500) {
             int value = heatAt(idx, expected);
             if (value < 0 || stopRequested || !batchMatches(batch)) return -1;
             if (target > before ? value < last || value > target : value > last || value < target) {
@@ -1868,12 +1869,12 @@ public class MacroService extends AccessibilityService {
                 return -1;
             }
             long now = heatNow();
-            if (now - start >= 4000) break;
+            if (now - start >= observeMs + 500) break;
             if (value != last) {
                 last = value;
                 stableSince = now;
             } else if (value == target ? now - stableSince >= 250
-                    : now - start >= 2500 && now - stableSince >= 750) {
+                    : now - start >= observeMs && now - stableSince >= 750) {
                 log("온열 " + (idx + 1) + "칸 직접 설정 확인=" + value + " 경과=" + (now - start) + "ms");
                 return value;
             }
