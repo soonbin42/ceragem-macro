@@ -136,6 +136,37 @@ void field267(String fault){
  }
  System.out.println(fault+": 4 modes x 10 devices x 10 cycles, 400 saves verified");
 }
+void sliderMatrix(String route){
+ Config.all=true;
+ int[] high={50,50,50,50};
+ int[][] goals={{44,44,44,37},{44,44,44,50},high,{0,0,0,0}};
+ int[] modes={12,14,13,11};
+ for(int d=1;d<=10;d++){
+  HeatTest h=new HeatTest();h.direct=route;h.stored=high.clone();h.speed=d%3;
+  beds.put(d,h);
+ }
+ for(int cycle=0;cycle<10;cycle++)for(int i=0;i<4;i++){
+  for(HeatTest h:beds.values()){h.sliderCalls=h.presses=0;h.order="";}
+  trace="";
+  String report=runAll(modes[i]);
+  check(trace.equals("1,2,3,4,5,6,7,8,9,10,") && report.contains("성공 10 · 건너뜀 0 · 실패 0"),route+report);
+  for(HeatTest h:beds.values()){
+   int commands=i==0?4:1;
+   int steps=i==0?(cycle==0?31:169):i==1?13:i==2?6:50;
+   int buttons=switch(route){
+    case "rejected","unknown","unchanged","lostControl" -> steps;
+    case "partial" -> commands;
+    case "switch" -> i==0?(cycle==0?12:88):i==2?6:0;
+    default -> 0;
+   };
+   check(h.sliderCalls==(List.of("unknown","lostControl").contains(route)?0:commands) && h.presses==buttons
+    && h.commits==cycle*4+i+1 && h.opens==2*h.commits && !h.sheet
+    && Arrays.equals(h.stored,goals[i]) && Arrays.equals(h.v,goals[i]),
+    route+" "+i+" calls="+h.sliderCalls+" buttons="+h.presses+" saved="+Arrays.toString(h.stored));
+  }
+ }
+ System.out.println(route+" 4 modes x 10 devices x 10 cycles verified");
+}
 public void field269(int mode,boolean persist){
  Config.all=true;
  for(int d=1;d<=10;d++){
@@ -169,6 +200,8 @@ public static void main(String[] args){
  new MacroService().cycles("delay",true);
  new MacroService().field267("field267");
  new MacroService().field267("reopen");
+ for(String route:List.of("thumb","outer","rejected","unchanged","partial","unknown","switch","falseChanged","lostControl","lateSlider","lateReject","moving"))
+  new MacroService().sliderMatrix(route);
  System.out.println(checks+" replay checks passed");
 }
 }
