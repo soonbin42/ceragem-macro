@@ -340,6 +340,10 @@ public static void main(String[] args){
   check(r.k==1 && h.commits==1 && h.presses==0 && h.sliderCalls==4
    && Arrays.equals(h.stored,expected[1]),t+" presses="+h.presses+" "+r.msg);
  }
+ for(String bad:List.of("reverse","cancel","linkLost","overshoot")){
+  HeatTest h=new HeatTest();h.sheet=true;h.batch=false;h.direct=bad;h.v=new int[]{50,50,50,50};
+  check(!h.heatDrive(3,37,false,h.v.clone()) && h.sliderCalls==1 && h.presses==0 && h.commits==0,"drive "+bad);
+ }
  for(int lag:new int[]{2550,2700,3000,3600,3999,4000}){
   HeatTest h=new HeatTest();h.direct="lateSlider";h.sliderDelay=lag;h.stored=new int[]{50,50,50,50};
   Result r=h.setHeat(null,12);
