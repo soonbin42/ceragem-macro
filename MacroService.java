@@ -425,6 +425,7 @@ public class MacroService extends AccessibilityService {
             if ((mode == MODE_RUN || mode == MODE_APPLY) && c.speedPending && !stopRequested) {
                 Config.setSpeedPending(MacroService.this, false);
             }
+            if (stopRequested && lines.indexOf("⏹") < 0) lines.append("⏹ 사용자가 중지함\n");
             return summary();
         }
 
@@ -608,8 +609,7 @@ public class MacroService extends AccessibilityService {
                 summary +=
                         "\n📝 문제 리포트 "
                                 + issues
-                                + "건 저장"
-                                + (saved != null ? " (" + saved + ")" : "")
+                                + (saved != null ? "건 저장 (" + saved + ")" : "건 파일 저장 실패")
                                 + " — 아래 '진행 기록 공유'로 보내주세요";
             }
             return summary;
