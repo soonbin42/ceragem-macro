@@ -2955,7 +2955,7 @@ public class MacroService extends AccessibilityService {
         Rect screen = screenRect();
         if (screen == null) return false;
         String want = norm(mode);
-        List<AccessibilityNodeInfo> cands = new ArrayList<>();
+        java.util.Set<AccessibilityNodeInfo> cands = new java.util.LinkedHashSet<>();
         AccessibilityNodeInfo root = targetRoot();
         if (root != null) {
             List<AccessibilityNodeInfo> byId =
